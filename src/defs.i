@@ -1,0 +1,99 @@
+; Str33t Fighter - shared constants
+; Byte addresses unless noted. VRAM layout (64 KB):
+;   $0000-$5FFF  BG1 tiles (road, 4bpp)
+;   $6000-$7FFF  BG2 tiles (horizon scenery, 4bpp)
+;   $8000-$8FFF  BG1 map 64x32
+;   $9000-$9FFF  BG2 map 64x32
+;   $A000-$B7FF  BG3 tiles (HUD/font/stars, 2bpp)
+;   $B800-$BFFF  BG3 map 32x32
+;   $C000-$FFFF  OBJ tiles (512 tiles; car slots streamed, rest resident)
+
+VRAM_BG1_TILES  = $0000
+VRAM_BG2_TILES  = $6000
+VRAM_BG1_MAP    = $8000
+VRAM_BG2_MAP    = $9000
+VRAM_BG3_TILES  = $A000
+VRAM_BG3_MAP    = $B800
+VRAM_OBJ        = $C000
+
+VRAMW_BG3_MAP   = VRAM_BG3_MAP >> 1     ; word addresses (for VMADD)
+VRAMW_OBJ       = VRAM_OBJ >> 1
+
+; DMA channel 6 is used for streaming (channel 7 by libSFX macros, 0-3 by HDMA)
+
+; HDMA road table layout (per buffer, 262 bytes):
+;   [0]=96 [1..2]=dummy  [3]=$C0 [4..131]=64 words  [132]=$C0 [133..260]=64 words  [261]=0
+ROAD_BUF_SIZE   = 262
+BAND_MASK       = $0040                 ; z band length 64 units
+
+; Time of day: time += TIME_STEP per frame, keyframe = time >> 10 (64 keyframes)
+TIME_STEP       = 4
+TIME_STEP_FAST  = 64                    ; while SELECT is held
+TIME_START      = 8 << 10               ; boot in late afternoon
+
+ROAD_SPEED      = 16                    ; z units per frame
+POST_SPACING    = 1024
+POST_COUNT      = 4                     ; per side
+POST_ZMIN       = 260
+
+SUN_X           = 176
+MOON_X          = 72
+
+; Car sprite frames (contract with tools/make_placeholder_art.py)
+FR_IDLE         = 0
+FR_BRAKE        = 1
+FR_HIT          = 2
+FR_LEAN         = 3
+FR_ROLL0        = 4                     ; 7 frames, 45 deg steps
+ROLL_STEPS      = 7
+
+DOOR_NONE       = $FFFF
+DOOR_HALF       = 0                     ; tile offsets between the two door slots
+DOOR_OPEN       = 64
+
+; Upload scheduler kinds (one big transfer per vblank besides OAM)
+UPL_NONE        = 0
+UPL_CGRAM       = 2
+UPL_STARS_ON    = 4
+UPL_STARS_OFF   = 6
+UPL_HUD         = 8
+UPL_CAR         = 10
+
+; Game states (word values, used as jump table offsets)
+GS_TITLE        = 0
+GS_INTRO        = 2
+GS_FIGHT        = 4
+GS_KO           = 6
+GS_MATCHEND     = 8
+
+; Player states
+PS_IDLE         = 0
+PS_ATTACK       = 2
+PS_HIT          = 4
+PS_BLOCK        = 6
+PS_KO           = 8
+PS_WIN          = 10
+
+; Fighter tuning (x is 12.4 fixed point)
+MAX_HP          = 96
+WALK_SPEED      = 24
+X_MIN           = 56 << 4
+X_MAX           = 200 << 4
+MIN_SEP         = 84 << 4
+P1_START_X      = 84 << 4
+P2_START_X      = 172 << 4
+WINS_NEEDED     = 2
+
+MOVE_DOOR       = 0
+MOVE_CHECK      = 2
+MOVE_ROLL       = 4
+
+; OAM attribute bits
+OBJ_PRIO0       = $00
+OBJ_PRIO2       = $20
+OBJ_PRIO3       = $30
+OBJ_HFLIP       = $40
+OBJ_PAL_P1      = 0 << 1
+OBJ_PAL_P2      = 1 << 1
+OBJ_PAL_MISC    = 2 << 1
+OBJ_PAL_FLASH   = 3 << 1

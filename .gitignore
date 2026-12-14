@@ -1,0 +1,9 @@
+/libSFX/
+/.build/
+/.build_libsfx/
+/data/
+*.sfc
+*.sym
+*.dmap
+*.dnfo
+__pycache__/

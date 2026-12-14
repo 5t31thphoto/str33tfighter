@@ -1,0 +1,517 @@
+; Str33t Fighter - main: boot, frame loop, vblank handler
+; Everything is one translation unit; subsystems live in the included files.
+;
+; Frame flow
+;   main loop (active display): input -> game -> world -> road tables ->
+;     upload scheduling -> OAM -> HUD, then sets nmi_ready and spins.
+;   VBL (vblank): if nmi_ready, push OAM, HDMA table pointers, scroll and
+;     at most ONE large transfer (palette / stars / HUD / car frame), then
+;     clears nmi_ready. If main ran late, VBL does nothing (lag frame).
+
+.include "libSFX.i"
+.include "src/defs.i"
+.include "data/gen_const.inc"
+
+;-------------------------------------------------------------------------------
+.segment "ZEROPAGE"
+zp_h:           .res 2          ; road table pointers (dp indirect)
+zp_v:           .res 2
+tmp0:           .res 2
+tmp1:           .res 2
+tmp2:           .res 2
+tmp3:           .res 2
+
+.segment "LORAM"
+shadow_oam:     .res 512+32
+hofs_buf0:      .res ROAD_BUF_SIZE
+hofs_buf1:      .res ROAD_BUF_SIZE
+vofs_buf0:      .res ROAD_BUF_SIZE
+vofs_buf1:      .res ROAD_BUF_SIZE
+road_off:       .res ROAD_LINES*2   ; road centre offset per road line (signed px)
+hud_row1:       .res 64             ; BG3 map rows mirrored in RAM
+hud_row2:       .res 64
+txt_row11:      .res 64
+txt_row13:      .res 64
+
+nmi_ready:      .res 2
+buf_sel:        .res 2          ; 0/2: which road buffer main builds into
+hofs_pub:       .res 2          ; buffers published to HDMA by VBL
+vofs_pub:       .res 2
+sky_ptr:        .res 2
+cgram_ptr:      .res 2
+
+upl_kind:       .res 2
+upl_player:     .res 2
+upl_rr:         .res 2
+cgram_dirty:    .res 2
+stars_dirty:    .res 2
+hud_dirty:      .res 2
+car_vram:       .res 4          ; frame resident in VRAM per player
+dma_dst:        .res 2
+
+time:           .res 2
+kf_prev:        .res 2
+stars_state:    .res 2
+camz:           .res 2
+curve:          .res 2
+curve_target:   .res 2
+curve_idx:      .res 2
+curve_timer:    .res 2
+bg2_fp:         .res 2
+bg2_scroll:     .res 2
+post_z:         .res POST_COUNT*2
+
+joy_cont:       .res 4
+joy_trig:       .res 4
+joy_prev:       .res 4
+
+oam_idx:        .res 2
+oam_x:          .res 2
+oam_y:          .res 2
+oam_attr:       .res 2
+oam_big:        .res 2
+
+game_state:     .res 2
+game_timer:     .res 2
+round_no:       .res 2
+msg11:          .res 2
+msg13:          .res 2
+winner:         .res 2
+
+; players (index 0 / 2)
+p_x:            .res 4
+p_vx:           .res 4
+p_state:        .res 4
+p_timer:        .res 4
+p_move:         .res 4
+p_hp:           .res 4
+p_hp_shown:     .res 4
+p_facing:       .res 4          ; 0 = opponent to the right, 1 = to the left
+p_block:        .res 4
+p_stun:         .res 4
+p_hitdone:      .res 4
+p_lift:         .res 4
+p_yoff:         .res 4
+p_flash:        .res 4
+p_frame:        .res 4
+p_door:         .res 4
+p_wins:         .res 4
+p_wins_shown:   .res 4
+
+car_left:       .res 2          ; DrawCar scratch
+car_top:        .res 2
+car_attr:       .res 2
+car_player:     .res 2
+car_row:        .res 2
+car_mask:       .res 2
+car_r:          .res 2
+car_c:          .res 2
+
+input_on:       .res 2          ; fighter scratch
+f_opp:          .res 2
+f_cont:         .res 2
+f_trig:         .res 2
+f_phase:        .res 2
+f_end1:         .res 2
+f_end2:         .res 2
+f_end3:         .res 2
+f_knock:        .res 2
+f_stun:         .res 2
+f_dmg:          .res 2
+f_tmp:          .res 2
+
+spark_x:        .res 2
+spark_y:        .res 2
+spark_t:        .res 2
+
+;-------------------------------------------------------------------------------
+.segment "CODE"
+
+Main:
+        RW_assume a8i16
+        ; Screen is force-blanked by libSFX until SFX_inidisp is set.
+
+        ; ---- static VRAM content
+        VRAM_memcpy VRAM_BG1_TILES, RoadTiles, RoadTiles_SIZE
+        VRAM_memcpy VRAM_BG1_MAP,   RoadMap,   RoadMap_SIZE
+        VRAM_memcpy VRAM_BG2_TILES, MtnTiles,  MtnTiles_SIZE
+        VRAM_memcpy VRAM_BG2_MAP,   MtnMap,    MtnMap_SIZE
+        VRAM_memcpy VRAM_BG3_TILES, Bg3Tiles,  Bg3Tiles_SIZE
+        VRAM_memcpy VRAM_OBJ,       ObjVram,   ObjVram_SIZE
+        CGRAM_memcpy 0, CgramKeys, 512
+
+        ; ---- PPU setup
+        lda     #$09                    ; mode 1, BG3 priority tiles on top
+        sta     BGMODE
+        lda     #(((VRAM_BG1_MAP >> 1) >> 10) << 2) | 1     ; 64x32
+        sta     BG1SC
+        lda     #(((VRAM_BG2_MAP >> 1) >> 10) << 2) | 1     ; 64x32
+        sta     BG2SC
+        lda     #(((VRAM_BG3_MAP >> 1) >> 10) << 2) | 0     ; 32x32
+        sta     BG3SC
+        lda     #((VRAM_BG2_TILES >> 1) >> 12) << 4 | ((VRAM_BG1_TILES >> 1) >> 12)
+        sta     BG12NBA
+        lda     #((VRAM_BG3_TILES >> 1) >> 12)
+        sta     BG34NBA
+        lda     #$60 | ((VRAM_OBJ >> 1) >> 13)                ; 16x16 / 32x32 sprites
+        sta     OBJSEL
+
+        ; BG2 scenery: map row 0 appears at screen line 32
+        lda     #<(-33)
+        sta     BG2VOFS
+        lda     #>(-33) & 3
+        sta     BG2VOFS
+        ; BG3 HUD: 1 line up so tile rows align with screen rows
+        lda     #$ff
+        sta     BG3VOFS
+        lda     #$03
+        sta     BG3VOFS
+        stz     BG3HOFS
+        stz     BG3HOFS
+        stz     TS
+        stz     CGADSUB
+        lda     #$17
+        sta     TM
+
+        ; ---- RAM state
+        jsr     InitRoadBuffers
+        jsr     WorldInit
+        jsr     GameInit
+
+        RW a16
+        lda     #.loword(SkyTables)
+        sta     sky_ptr
+        RW a8
+        jsr     RoadBuild               ; fill both buffers once so HDMA
+        jsr     FlipRoadBuffers         ; never reads garbage
+        jsr     RoadBuild
+        jsr     FlipRoadBuffers
+
+        ; ---- HDMA: ch0 TM split at the horizon, ch1/2 road scroll, ch3 sky
+        HDMA_set_absolute 0, 0, TM,      TmTable
+        HDMA_set_absolute 1, 2, BG1HOFS, hofs_buf0
+        HDMA_set_absolute 2, 2, BG1VOFS, vofs_buf0
+        HDMA_set_absolute 3, 3, CGADD,   SkyTables
+        lda     #%00001111
+        sta     HDMAEN
+
+        jsr     BuildOam
+        OAM_memcpy shadow_oam
+
+        VBL_set VBL
+        lda     #inidisp(ON, DISP_BRIGHTNESS_MAX)
+        sta     SFX_inidisp
+        VBL_on
+
+MainLoop:
+        RW_assume a8i16
+        jsr     ReadInput
+        jsr     GameUpdate
+        jsr     WorldUpdate
+        jsr     RoadBuild
+        jsr     ScheduleUpload
+        jsr     BuildOam
+        jsr     HudUpdate
+
+        lda     #1
+        sta     nmi_ready
+:       lda     nmi_ready               ; busy-wait: VBL clears the flag
+        bne     :-
+        jsr     FlipRoadBuffers
+        bra     MainLoop
+
+;-------------------------------------------------------------------------------
+; Road buffer bookkeeping
+InitRoadBuffers:
+        RW_assume a8i16
+        ldx     #0
+@loop:  lda     RoadBufAddr,x           ; build headers for all 4 buffers
+        sta     zp_h
+        lda     RoadBufAddr+1,x
+        sta     zp_h+1
+        ldy     #0
+        lda     #96
+        sta     (zp_h),y
+        iny
+        lda     #0
+        sta     (zp_h),y
+        iny
+        sta     (zp_h),y
+        ldy     #3
+        lda     #$C0                    ; repeat mode, 64 lines
+        sta     (zp_h),y
+        ldy     #132
+        sta     (zp_h),y
+        ldy     #261
+        lda     #0
+        sta     (zp_h),y
+        inx
+        inx
+        cpx     #8
+        bne     @loop
+        RW a16
+        stz     buf_sel
+        lda     #.loword(hofs_buf0)
+        sta     hofs_pub
+        lda     #.loword(vofs_buf0)
+        sta     vofs_pub
+        RW a8
+        rts
+
+; Publish the buffer just built, switch main to the other one.
+FlipRoadBuffers:
+        RW_assume a8i16
+        RW a16
+        lda     buf_sel
+        eor     #2
+        sta     buf_sel
+        RW a8
+        rts
+
+;-------------------------------------------------------------------------------
+ReadInput:
+        RW_assume a8i16
+        RW a16
+        lda     z:SFX_joy1cont
+        sta     joy_cont
+        eor     joy_prev
+        and     joy_cont
+        sta     joy_trig
+        lda     joy_cont
+        sta     joy_prev
+        lda     z:SFX_joy2cont
+        sta     joy_cont+2
+        eor     joy_prev+2
+        and     joy_cont+2
+        sta     joy_trig+2
+        lda     joy_cont+2
+        sta     joy_prev+2
+        RW a8
+        rts
+
+;-------------------------------------------------------------------------------
+; Decide this frame's single large VRAM/CGRAM transfer.
+; Priority: palette keyframe > stars > HUD > car frame (round robin).
+ScheduleUpload:
+        RW_assume a8i16
+        RW a16
+        lda     #UPL_NONE
+        sta     upl_kind
+        lda     cgram_dirty
+        beq     :+
+        stz     cgram_dirty
+        lda     #UPL_CGRAM
+        sta     upl_kind
+        bra     @done
+:       lda     stars_dirty
+        beq     :++
+        stz     stars_dirty
+        lda     #UPL_STARS_OFF
+        ldx     stars_state
+        beq     :+
+        lda     #UPL_STARS_ON
+:       sta     upl_kind
+        bra     @done
+:       lda     hud_dirty
+        beq     :+
+        stz     hud_dirty
+        lda     #UPL_HUD
+        sta     upl_kind
+        bra     @done
+:       ldx     upl_rr                  ; try player upl_rr first, then the other
+        jsr     @try
+        bcs     @done
+        lda     upl_rr
+        eor     #2
+        tax
+        jsr     @try
+@done:  RW a8
+        rts
+
+@try:   RW_assume a16i16
+        lda     p_frame,x
+        cmp     car_vram,x
+        beq     @no
+        sta     car_vram,x
+        stx     upl_player
+        lda     #UPL_CAR
+        sta     upl_kind
+        lda     upl_rr
+        eor     #2
+        sta     upl_rr
+        sec
+        rts
+@no:    clc
+        rts
+
+;-------------------------------------------------------------------------------
+; VBlank handler (called by libSFX NMI with a8i16, DB=$80, D=0). Must return a8i16.
+VBL:
+        RW_assume a8i16
+        lda     nmi_ready
+        bne     :+
+        rtl
+:
+        OAM_memcpy shadow_oam
+
+        lda     bg2_scroll
+        sta     BG2HOFS
+        lda     bg2_scroll+1
+        sta     BG2HOFS
+
+        ldx     hofs_pub
+        stx     A1T1L
+        ldx     vofs_pub
+        stx     A1T2L
+        ldx     sky_ptr
+        stx     A1T3L
+
+        RW a16
+        lda     upl_kind
+        tax
+        RW a8
+        jsr     (UploadJump,x)
+
+        stz     nmi_ready
+        rtl
+
+UploadJump:
+        .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar
+
+UplNone:
+        rts
+
+UplCgram:
+        RW_assume a8i16
+        stz     CGADD
+        stz     DMAP6                   ; 1 register, write once
+        lda     #<CGDATA
+        sta     BBAD6
+        ldx     cgram_ptr
+        stx     A1T6L
+        lda     #^CgramKeys
+        sta     A1B6
+        ldx     #512
+        stx     DAS6L
+        lda     #%01000000
+        sta     MDMAEN
+        rts
+
+UplStarsOn:
+        RW_assume a8i16
+        ldx     #.loword(StarRows)
+        lda     #^StarRows
+        bra     UplStarRows
+UplStarsOff:
+        ldx     #.loword(ZeroBlock)
+        lda     #^ZeroBlock
+UplStarRows:
+        stx     A1T6L
+        sta     A1B6
+        ldx     #VRAMW_BG3_MAP + STAR_ROW0*32
+        ldy     #STAR_ROWS_SIZE
+        jmp     DmaVramPrepared
+
+UplHud:
+        RW_assume a8i16
+        ldx     #.loword(hud_row1)
+        ldy     #VRAMW_BG3_MAP + 1*32
+        jsr     DmaRamRow
+        ldx     #.loword(hud_row2)
+        ldy     #VRAMW_BG3_MAP + 2*32
+        jsr     DmaRamRow
+        ldx     #.loword(txt_row11)
+        ldy     #VRAMW_BG3_MAP + 11*32
+        jsr     DmaRamRow
+        ldx     #.loword(txt_row13)
+        ldy     #VRAMW_BG3_MAP + 13*32
+        jmp     DmaRamRow
+
+; x = source (bank $00 WRAM), y = VRAM word address, 64 bytes
+DmaRamRow:
+        RW_assume a8i16
+        stx     A1T6L
+        stz     A1B6
+        tyx
+        ldy     #64
+DmaVramPrepared:                        ; A1T6/A1B6 set, x = VRAM word addr, y = length
+        stx     VMADDL
+        sty     DAS6L
+        lda     #$80
+        sta     VMAINC
+        lda     #$01                    ; 2 registers ($2118/$2119)
+        sta     DMAP6
+        lda     #<VMDATAL
+        sta     BBAD6
+        lda     #%01000000
+        sta     MDMAEN
+        rts
+
+; Stream one car frame into that player's OBJ slot, one 12-tile row per DMA.
+; The DMA source address auto-advances, so only VMADD/DAS change per row.
+UplCar:
+        RW_assume a8i16
+        RW a16
+        ldx     upl_player
+        lda     car_vram,x
+        cpx     #0
+        beq     :+
+        clc
+        adc     #CAR_FRAMES             ; global frame index for player 2
+:       sta     tmp0                    ; g
+        asl
+        tax
+        lda     CarFrameAddr,x
+        sta     A1T6L
+        ldx     tmp0
+        lda     CarFrameRow,x           ; first tile row (0/4/8), low byte
+        and     #$00FF
+        sta     tmp1
+        ; skip rows we do not upload: src += row*384
+        asl                             ; row*2
+        tax
+        lda     RowTimes384,x
+        clc
+        adc     A1T6L
+        sta     A1T6L
+        ; VRAM word address of first row: slot base + row*256
+        lda     tmp1
+        xba                             ; row*256
+        clc
+        ldx     upl_player
+        adc     CarSlotVram,x
+        sta     dma_dst
+        RW a8
+        ldx     tmp0
+        lda     CarFrameBank,x
+        sta     A1B6
+        lda     #$80
+        sta     VMAINC
+        lda     #$01
+        sta     DMAP6
+        lda     #<VMDATAL
+        sta     BBAD6
+        ldy     tmp1                    ; row counter
+@row:   ldx     dma_dst
+        stx     VMADDL
+        ldx     #384
+        stx     DAS6L
+        lda     #%01000000
+        sta     MDMAEN
+        RW a16
+        lda     dma_dst
+        clc
+        adc     #256
+        sta     dma_dst
+        RW a8
+        iny
+        cpy     #12
+        bne     @row
+        rts
+
+;-------------------------------------------------------------------------------
+.include "src/world.s"
+.include "src/oam.s"
+.include "src/fighter.s"
+.include "src/hud.s"
+.include "src/data.s"

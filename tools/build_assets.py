@@ -1,0 +1,467 @@
+#!/usr/bin/env python3
+"""Asset + table builder for Str33t Fighter.
+
+Reads indexed PNGs from assets/, generates the procedural road, sky gradients,
+day/night palettes and lookup tables, and writes:
+  data/*.bin      binary blobs (tiles, maps, palettes, HDMA tables, car frames)
+  data/gen.inc    constants and small ROM tables (ca65 syntax)
+  data/banks.inc  bank-packed .incbin directives for the large blobs
+Run from the repo root:  python3 tools/build_assets.py
+"""
+import os
+import sys
+import math
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(__file__))
+from snesgfx import bgr555, hexrgb, encode_tile, tiles_and_map, map_bytes_64x32, map_bytes_32x32  # noqa: E402
+
+ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
+ASSETS = os.path.join(ROOT, 'assets')
+OUT = os.path.join(ROOT, 'data')
+os.makedirs(OUT, exist_ok=True)
+
+inc = []          # lines for gen.inc (tables)
+consts = []       # lines for gen_const.inc (constants, included first)
+blobs = []        # (label, filename, size) for banks.inc
+
+
+def const(name, value):
+    consts.append(f'{name} = {value}')
+
+
+def table(label, kind, values, per_line=16):
+    inc.append(f'{label}:')
+    for i in range(0, len(values), per_line):
+        inc.append(f'  {kind} ' + ', '.join(str(v) for v in values[i:i + per_line]))
+
+
+def blob(label, name, data):
+    path = os.path.join(OUT, name)
+    with open(path, 'wb') as f:
+        f.write(data)
+    blobs.append((label, name, len(data)))
+    const(f'{label}_SIZE', len(data))
+
+
+def load_indexed(path):
+    im = Image.open(path)
+    assert im.mode == 'P', f'{path} must be an indexed (P mode) PNG'
+    pal = im.getpalette()[:48]
+    return np.array(im, dtype=np.uint8), [tuple(pal[i * 3:i * 3 + 3]) for i in range(16)]
+
+
+# =============================================================================
+# Screen / road geometry  (contract with src/*.s)
+# =============================================================================
+HORIZON = 96            # first road scanline
+ROAD_LINES = 128        # scanlines 96..223
+ZNUM = 32768            # z(s) = ZNUM / (s + 2)
+ROAD_HW_NEAR = 152      # road half width numerator: hw(s) = 152*(s+2)/130
+CAR_GROUND = 200        # screen y of car tyre contact (s = 104)
+const('HORIZON', HORIZON)
+const('ROAD_LINES', ROAD_LINES)
+const('CAR_GROUND', CAR_GROUND)
+
+ZTab = [round(ZNUM / (s + 2)) for s in range(ROAD_LINES)]
+KTab = [round(((127 - s) / 127) ** 2 * 222) for s in range(ROAD_LINES)]
+HWTab = [round(ROAD_HW_NEAR * (s + 2) / 130) for s in range(ROAD_LINES)]
+SofZ = []
+for i in range(256):
+    z = i * 32
+    if z == 0:
+        SofZ.append(0xFE)
+        continue
+    s = ZNUM / z - 2
+    SofZ.append(0xFE if s > 127 else max(0, int(round(s))))
+
+# =============================================================================
+# Road image: 512 x 128, palette A (band light) and B (band dark) share tiles
+# idx: 1 grass, 3 rumble, 4 asphalt, 5 lane dash, 6 edge line
+# =============================================================================
+road = np.zeros((ROAD_LINES, 512), np.uint8)
+for s in range(ROAD_LINES):
+    hw = ROAD_HW_NEAR * (s + 2) / 130
+    for x in range(512):
+        u = abs(x + 0.5 - 256) / hw
+        if u <= 0.94:
+            c = 5 if abs(u - 1 / 3) < 0.022 else 4
+        elif u <= 1.0:
+            c = 6
+        elif u <= 1.12:
+            c = 3
+        else:
+            c = 1
+        road[s, x] = c
+# Copy A (rows 0-15) uses BG palette 2, copy B (rows 16-31) BG palette 3.
+road_tiles, road_map_a = tiles_and_map(road, 4, lambda ty, tx: 2)
+road_map = road_map_a + [[(v & ~(7 << 10)) | (3 << 10) for v in row] for row in road_map_a]
+blob('RoadTiles', 'road_tiles.bin', road_tiles)
+blob('RoadMap', 'road_map.bin', map_bytes_64x32(road_map))
+
+ROAD_PAL_A = {1: '4a8a34', 3: 'c82820', 4: '5c5c66', 5: 'eceff0', 6: 'e4e6e8'}
+ROAD_PAL_B = {1: '3e7a2c', 3: 'eceff0', 4: '575761', 5: '575761', 6: 'e4e6e8'}
+
+# =============================================================================
+# Mountains (BG2): 512 x 64, map rows 0-7, tile 0 forced blank
+# =============================================================================
+mtn, mtn_pal = load_indexed(f'{ASSETS}/bg/mountains.png')
+assert mtn.shape == (64, 512), 'mountains.png must be 512x64'
+mtn_tiles, mtn_map = tiles_and_map(np.vstack([np.zeros((8, 512), np.uint8), mtn]), 4, lambda ty, tx: 4)
+# row 0 of that stack is blank -> tile 0 is the blank tile; drop the blank row from the map
+mtn_map = mtn_map[1:]
+assert len(mtn_tiles) // 32 <= 256, f'mountains use {len(mtn_tiles)//32} tiles (max 256)'
+blob('MtnTiles', 'mtn_tiles.bin', mtn_tiles)
+blob('MtnMap', 'mtn_map.bin', map_bytes_64x32(mtn_map))
+MTN_GLOW = {7: 'ffd070'}       # city windows light up at night
+
+# =============================================================================
+# BG3 (2bpp): font, health bar, win pips, stars
+# =============================================================================
+FONT_CHARS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!.-"
+font_img, _ = load_indexed(f'{ASSETS}/bg/font.png')
+bg3 = [np.zeros((8, 8), np.uint8)]                       # tile 0 blank
+FONT_BASE = len(bg3)
+for i in range(len(FONT_CHARS)):
+    bg3.append(font_img[:, i * 8:i * 8 + 8])
+BAR_BASE = len(bg3)                                       # 9 tiles: n px filled from the left
+for n in range(9):
+    t = np.full((8, 8), 3, np.uint8)
+    t[0, :] = 1
+    t[7, :] = 1
+    t[1:7, :n] = 2
+    bg3.append(t)
+PIP_BASE = len(bg3)                                       # empty, full
+for full in (0, 1):
+    t = np.zeros((8, 8), np.uint8)
+    for y in range(1, 7):
+        for x in range(1, 7):
+            if (x - 3.5) ** 2 + (y - 3.5) ** 2 <= 7.5:
+                t[y, x] = 2 if full else 3
+    bg3.append(t)
+STAR_BASE = len(bg3)
+rng = np.random.RandomState(7)
+for k in range(4):
+    t = np.zeros((8, 8), np.uint8)
+    x, y = rng.randint(1, 7, 2)
+    t[y, x] = 1 if k < 2 else 2
+    if k == 0:
+        t[y, x - 1] = t[y, x + 1] = t[y - 1, x] = t[y + 1, x] = 3
+    bg3.append(t)
+bg3_bytes = b''.join(encode_tile(t, 2) for t in bg3)
+blob('Bg3Tiles', 'bg3_tiles.bin', bg3_bytes)
+const('BG3_FONT', FONT_BASE)
+const('BG3_BAR', BAR_BASE)
+const('BG3_PIP', PIP_BASE)
+
+BG3_PRIO = 1 << 13
+ATTR_TEXT = BG3_PRIO | (0 << 10)
+ATTR_BAR = BG3_PRIO | (1 << 10)
+ATTR_STAR = (2 << 10)
+const('ATTR_BAR', ATTR_BAR)
+const('ATTR_TEXT', ATTR_TEXT)
+
+STAR_ROW0, STAR_ROWS = 3, 8
+stars = []
+for r in range(STAR_ROWS):
+    for c in range(32):
+        v = 0
+        if rng.rand() < 0.22:
+            v = (STAR_BASE + rng.randint(0, 4)) | ATTR_STAR
+        stars.append(v)
+blob('StarRows', 'star_rows.bin', b''.join(bytes((v & 0xff, v >> 8)) for v in stars))
+const('STAR_ROW0', STAR_ROW0)
+const('STAR_ROWS_SIZE', STAR_ROWS * 64)
+
+
+def text_row(msg):
+    row = [0] * 32
+    start = (32 - len(msg)) // 2
+    for i, ch in enumerate(msg):
+        if ch != ' ':
+            row[start + i] = (FONT_BASE + FONT_CHARS.index(ch)) | ATTR_TEXT
+    return row
+
+
+MESSAGES = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3',
+            'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.']
+inc.append('.segment "RODATA"')
+for i, m in enumerate(MESSAGES):
+    name = 'MSG_' + (m.replace(' ', '_').replace('!', '').replace('.', '') or 'BLANK')
+    const(name, i)
+msg_words = []
+for m in MESSAGES:
+    msg_words += text_row(m)
+table('MsgTable', '.word', msg_words, 16)
+# static HUD row 2: "P1" left, "P2" right
+hud2 = [0] * 32
+for i, ch in enumerate('P1'):
+    hud2[1 + i] = (FONT_BASE + FONT_CHARS.index(ch)) | ATTR_TEXT
+for i, ch in enumerate('P2'):
+    hud2[29 + i] = (FONT_BASE + FONT_CHARS.index(ch)) | ATTR_TEXT
+table('HudRow2Base', '.word', hud2, 16)
+
+# =============================================================================
+# OBJ VRAM image (16 KB): car slots + resident misc sprites
+# =============================================================================
+obj = np.zeros((32 * 8, 16 * 8), np.uint8)      # 512 tiles as a 128x256 pixel sheet
+
+
+def place(img, trow, tcol):
+    h, w = img.shape
+    obj[trow * 8:trow * 8 + h, tcol * 8:tcol * 8 + w] = img
+
+
+def tile_no(trow, tcol):
+    return trow * 16 + tcol
+
+
+misc_imgs = {}
+misc_pal = None
+for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'post_l0', 'post_l1',
+             'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3'):
+    misc_imgs[name], pal = load_indexed(f'{ASSETS}/sprites/{name}.png')
+    misc_pal = misc_pal or pal
+
+SLOTS = {'sun': (0, 12), 'moon': (4, 12), 'p1door0': (8, 12), 'p1door1': (12, 12),
+         'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'post_l0': (12, 8),
+         'p2door0': (16, 12), 'p2door1': (20, 12), 'post_l1': (24, 12),
+         'post_s0': (28, 12), 'post_s1': (28, 14), 'post_s2': (30, 12), 'post_s3': (30, 14),
+         'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2)}
+for name, img in misc_imgs.items():
+    place(img, *SLOTS[name])
+
+CAR_SLOT = [0, 256]
+CAR_FRAMES = 11
+car_pals = []
+car_meta = {'row': [], 'mask': []}
+car_frame_blobs = []
+for p, name in enumerate(('p1', 'p2')):
+    pal = None
+    for d in range(2):
+        img, pal_d = load_indexed(f'{ASSETS}/cars/{name}/door_{d}.png')
+        place(img, *SLOTS[f'{name}door{d}'])
+    for f in range(CAR_FRAMES):
+        img, pal_f = load_indexed(f'{ASSETS}/cars/{name}/frame_{f:02d}.png')
+        assert img.shape == (96, 96), f'{name} frame {f} must be 96x96'
+        pal = pal or pal_f
+        if f == 0:
+            r0, c0 = divmod(CAR_SLOT[p], 16)
+            place(img, r0, c0)
+        mask = 0
+        first = 3
+        for cr in range(3):
+            for cc in range(3):
+                if img[cr * 32:cr * 32 + 32, cc * 32:cc * 32 + 32].any():
+                    mask |= 1 << (cr * 3 + cc)
+                    first = min(first, cr)
+        car_meta['row'].append(first * 4)
+        car_meta['mask'].append(mask)
+        data = b''.join(encode_tile(img[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8], 4)
+                        for ty in range(12) for tx in range(12))
+        car_frame_blobs.append((f'Car{p}F{f}', f'car_{name}_{f:02d}.bin', data))
+    car_pals.append(pal)
+
+obj_bytes = bytearray()
+for ty in range(32):
+    for tx in range(16):
+        obj_bytes += encode_tile(obj[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8], 4)
+blob('ObjVram', 'obj_vram.bin', bytes(obj_bytes))
+
+const('CAR_FRAMES', CAR_FRAMES)
+const('CAR_SLOT_P2', CAR_SLOT[1])
+const('TILE_SUN', tile_no(*SLOTS['sun']))
+const('TILE_MOON', tile_no(*SLOTS['moon']))
+const('TILE_DOOR_P1', tile_no(*SLOTS['p1door0']))
+const('TILE_DOOR_P1_OPEN', tile_no(*SLOTS['p1door1']))
+const('TILE_DOOR_P2', tile_no(*SLOTS['p2door0']))
+const('TILE_DOOR_P2_OPEN', tile_no(*SLOTS['p2door1']))
+const('TILE_SHADOW_END', tile_no(*SLOTS['shadow_end']))
+const('TILE_SHADOW_MID', tile_no(*SLOTS['shadow_mid']))
+const('TILE_SPARK', tile_no(*SLOTS['spark_0']))
+table('SparkTiles', '.word', [tile_no(*SLOTS[f'spark_{k}']) for k in range(4)])
+table('CarFrameRow', '.byte', car_meta['row'])
+table('CarFrameMask', '.word', car_meta['mask'])
+
+# Post sprites by screen row s: (tile, big, sprite size)
+POSTS = [('post_s0', 0, 5), ('post_s1', 0, 8), ('post_s2', 0, 11), ('post_s3', 0, 15),
+         ('post_l0', 1, 22), ('post_l1', 1, 31)]
+post_of_s = []
+for s in range(ROAD_LINES):
+    h = 0.32 * (s + 2)
+    if h < 3.5:
+        post_of_s.append(0xFF)
+        continue
+    best = min(range(len(POSTS)), key=lambda i: abs(POSTS[i][2] - h))
+    post_of_s.append(best)
+table('PostOfS', '.byte', post_of_s)
+table('PostTile', '.word', [tile_no(*SLOTS[n]) for n, _, _ in POSTS])
+table('PostBig', '.word', [b for _, b, _ in POSTS])
+table('PostSize', '.word', [32 if b else 16 for _, b, _ in POSTS])
+
+# =============================================================================
+# Day / night: 64 keyframes of CGRAM (512 B each) + sky gradient HDMA tables
+# =============================================================================
+KF = 64
+ANCHORS = [  # k, zenith, horizon, tint, night
+    (0, '3b6fd0', 'a9d3f2', (1.00, 1.00, 1.00), 0.0),
+    (8, '4568c0', 'd8d0b0', (1.00, 0.95, 0.85), 0.0),
+    (14, '4a4f9a', 'f8a860', (1.00, 0.80, 0.62), 0.0),
+    (19, '2e2a70', 'ff6a3a', (0.92, 0.62, 0.50), 0.15),
+    (23, '181640', 'a03a5a', (0.55, 0.42, 0.60), 0.5),
+    (28, '05050f', '161c3c', (0.26, 0.28, 0.45), 1.0),
+    (44, '05050f', '161c3c', (0.26, 0.28, 0.45), 1.0),
+    (49, '222a60', 'c87a7a', (0.55, 0.50, 0.62), 0.5),
+    (53, '3a5aa8', 'f0b890', (0.85, 0.80, 0.80), 0.1),
+    (58, '3b6fd0', 'b8daf0', (1.00, 1.00, 1.00), 0.0),
+    (64, '3b6fd0', 'a9d3f2', (1.00, 1.00, 1.00), 0.0),
+]
+
+
+def lerp(a, b, t):
+    return tuple(a[i] + (b[i] - a[i]) * t for i in range(len(a)))
+
+
+def anchor_at(k):
+    for i in range(len(ANCHORS) - 1):
+        k0, z0, h0, t0, n0 = ANCHORS[i]
+        k1, z1, h1, t1, n1 = ANCHORS[i + 1]
+        if k0 <= k <= k1:
+            t = (k - k0) / (k1 - k0)
+            return (lerp(hexrgb(z0), hexrgb(z1), t), lerp(hexrgb(h0), hexrgb(h1), t),
+                    lerp(t0, t1, t), n0 + (n1 - n0) * t)
+    raise ValueError(k)
+
+
+def shade(rgb, tint, night, glow=None):
+    c = tuple(rgb[i] * tint[i] for i in range(3))
+    if glow is not None:
+        c = lerp(c, hexrgb(glow) if isinstance(glow, str) else glow, night)
+    return c
+
+
+CAR_GLOW = {13: 'c02018', 14: 'ff5030'}
+MISC_EMISSIVE = {5, 6, 7, 8, 9, 10, 11, 12, 13}
+HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '101014', 6: 'ffd020', 7: 'c02020',
+       9: 'f0ffff', 10: '8090b0', 11: '404868'}
+
+cgram_all = bytearray()
+sky_all = bytearray()
+stars_on = []
+SKY_STEP = 2
+SKY_TABLE_SIZE = (HORIZON // SKY_STEP) * 5 + 1
+for k in range(KF):
+    zen, hor, tint, night = anchor_at(k)
+    cg = [0] * 256
+    for i, c in HUD.items():
+        cg[i] = bgr555(hexrgb(c))
+    for i, c in ROAD_PAL_A.items():
+        cg[32 + i] = bgr555(shade(hexrgb(c), tint, night))
+    for i, c in ROAD_PAL_B.items():
+        cg[48 + i] = bgr555(shade(hexrgb(c), tint, night))
+    for i in range(1, 16):
+        cg[64 + i] = bgr555(shade(mtn_pal[i], tint, night, MTN_GLOW.get(i)))
+    for p in range(2):
+        for i in range(1, 16):
+            g = CAR_GLOW.get(i)
+            cg[128 + p * 16 + i] = bgr555(shade(car_pals[p][i], tint, night, g))
+    for i in range(1, 16):
+        col = misc_pal[i] if i in MISC_EMISSIVE else shade(misc_pal[i], tint, night)
+        cg[160 + i] = bgr555(col)
+    for i in range(1, 16):
+        cg[176 + i] = bgr555(hexrgb('f0ffff'))
+    cg[0] = bgr555(zen)
+    for v in cg:
+        cgram_all += bytes((v & 0xff, v >> 8))
+    # sky gradient: CGRAM color 0 every 2 lines from line 0 to the horizon
+    for i in range(HORIZON // SKY_STEP):
+        t = (i * SKY_STEP / (HORIZON - 1)) ** 1.6
+        v = bgr555(lerp(zen, hor, t))
+        sky_all += bytes((SKY_STEP, 0, 0, v & 0xff, v >> 8))
+    sky_all += b'\x00'
+    stars_on.append(1 if night >= 0.6 else 0)
+blob('CgramKeys', 'cgram_keys.bin', bytes(cgram_all))
+blob('SkyTables', 'sky_tables.bin', bytes(sky_all))
+const('SKY_TABLE_SIZE', SKY_TABLE_SIZE)
+table('KfStars', '.byte', stars_on)
+
+# sun / moon height by (time >> 6), 256 entries; $FF = hidden
+sun_y, moon_y = [], []
+for i in range(256):
+    k = i / 4
+    ks = (k - 48) % 64
+    e = math.sin(math.pi * ks / 36) if ks < 36 else -1
+    sun_y.append(int(round(96 - e * 70)) if e > -0.05 else 0xFF)
+    km = k - 20
+    e = math.sin(math.pi * km / 28) if 0 <= km <= 28 else -1
+    moon_y.append(int(round(96 - e * 62)) if e > -0.05 else 0xFF)
+table('SunY', '.byte', sun_y)
+table('MoonY', '.byte', moon_y)
+
+# =============================================================================
+# Road tables
+# =============================================================================
+table('ZTab', '.word', ZTab)
+table('KTab', '.word', KTab)
+table('HWTab', '.word', HWTab)
+table('SofZ', '.byte', SofZ)
+
+# Barrel roll lift arc (pixels) over startup+active frames, see src/fighter.s
+ROLL_FRAMES = 27
+table('LiftTab', '.word', [round(36 * math.sin(math.pi * t / ROLL_FRAMES)) for t in range(ROLL_FRAMES + 1)])
+
+# Curve script: (target curvature -127..127, frames)
+CURVES = [(0, 180), (60, 240), (90, 120), (0, 160), (-70, 220), (-110, 140), (-30, 120),
+          (0, 200), (40, 160), (-40, 160), (100, 200), (0, 180)]
+table('CurveTarget', '.byte', [c & 0xff for c, _ in CURVES])
+table('CurveLength', '.word', [n for _, n in CURVES])
+const('CURVE_COUNT', len(CURVES))
+
+# =============================================================================
+# Bank packing for big blobs (each blob must not cross a 32 KB LoROM bank)
+# =============================================================================
+for label, name, data in car_frame_blobs:
+    blob(label, name, data)
+
+BANK_SIZE = 0x8000
+FIRST_BANK, LAST_BANK = 1, 15
+banks = {b: 0 for b in range(FIRST_BANK, LAST_BANK + 1)}
+placement = {}
+for label, name, size in sorted(blobs, key=lambda b: -b[2]):
+    for b in banks:
+        if banks[b] + size <= BANK_SIZE:
+            placement[label] = b
+            banks[b] += size
+            break
+    else:
+        raise SystemExit(f'out of ROM banks placing {label}')
+lines = ['; generated by tools/build_assets.py - do not edit']
+for b in range(FIRST_BANK, LAST_BANK + 1):
+    items = [(l, n, s) for l, n, s in blobs if placement.get(l) == b]
+    if not items:
+        continue
+    lines.append(f'.segment "ROM{b}"')
+    for label, name, size in items:
+        lines.append(f'{label}: .incbin "data/{name}"')
+with open(os.path.join(OUT, 'banks.inc'), 'w') as f:
+    f.write('\n'.join(lines) + '\n')
+
+# car frame pointer tables (index = player*CAR_FRAMES + frame)
+inc.append('.segment "RODATA"')
+labels = [l for l, _, _ in car_frame_blobs]
+table('CarFrameAddr', '.word', [f'.loword({l})' for l in labels], 8)
+table('CarFrameBank', '.byte', [f'^{l}' for l in labels], 8)
+table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)
+table('CgramPtr', '.word', [f'.loword(CgramKeys + {k * 512})' for k in range(KF)], 8)
+
+with open(os.path.join(OUT, 'gen_const.inc'), 'w') as f:
+    f.write('; generated by tools/build_assets.py - do not edit\n')
+    f.write('\n'.join(consts) + '\n')
+with open(os.path.join(OUT, 'gen.inc'), 'w') as f:
+    f.write('; generated by tools/build_assets.py - do not edit\n')
+    f.write('\n'.join(inc) + '\n')
+
+used = sum(banks.values())
+print(f'road tiles {len(road_tiles)//32}, mountain tiles {len(mtn_tiles)//32}, bg3 tiles {len(bg3)}')
+print(f'blobs {len(blobs)}, ROM data {used/1024:.1f} KB in banks', {b: f'{v/1024:.1f}K' for b, v in banks.items() if v})

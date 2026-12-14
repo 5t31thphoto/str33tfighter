@@ -1,0 +1,46 @@
+name: Build ROM
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python deps (asset pipeline)
+        run: pip install pillow numpy
+
+      - name: Cache libSFX toolchain
+        uses: actions/cache@v4
+        with:
+          path: libSFX
+          key: libsfx-${{ runner.os }}-${{ hashFiles('tools/setup_libsfx.sh') }}
+
+      - name: Set up libSFX (ca65/ld65, SuperFamicheck)
+        run: ./tools/setup_libsfx.sh
+
+      - name: Build
+        run: make
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: str33tfighter-${{ github.sha }}
+          path: |
+            str33tfighter.sfc
+            str33tfighter.cpu.sym
+          if-no-files-found: error
+
+      - name: Attach ROM to release (tags only)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: str33tfighter.sfc
