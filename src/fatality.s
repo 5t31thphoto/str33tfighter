@@ -447,10 +447,7 @@ CineTick:
         ldx     #2
         jsr     CineCar
         jsr     PartUpdate
-        lda     quake_t
-        beq     :+
-        dec     quake_t
-:       lda     flash_t
+        lda     flash_t
         beq     :+
         dec     flash_t
 :       rts

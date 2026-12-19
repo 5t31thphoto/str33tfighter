@@ -98,6 +98,10 @@ WorldUpdate:
         sta     stars_dirty
 @same_kf:
 
+        lda     quake_t                 ; shake runs down every frame, whatever set it
+        beq     :+
+        dec     quake_t
+:
         ; ---- forward motion
         lda     camz
         clc
