@@ -111,6 +111,7 @@ def main():
     ap.add_argument('--proj', type=int, default=0, help='fireball x (0 = none)')
     ap.add_argument('--projdir', type=int, default=1)
     ap.add_argument('--combo', default='', help='row 13 text, e.g. "3 HIT COMBO"')
+    ap.add_argument('--zone', type=int, default=0, help='0 mountains, 1 desert, 2 city')
     ap.add_argument('--hill', type=int, default=0, help='-16..16: + crest ahead, - climb')
     ap.add_argument('--objz', default='700:1,1724:0,2748:2,3772:0,4796:0',
                     help='roadside objects as z:kind (0 lamps, 1 billboard, 2 sign), kind may add +4 right, +16*ad')
@@ -119,7 +120,8 @@ def main():
     a = ap.parse_args()
     tabs, k = gen_tables()
 
-    cg = rd('cgram_keys.bin')[a.kf * 512:(a.kf + 1) * 512]
+    zs = '' if a.zone == 0 else str(a.zone)
+    cg = rd(f'cgram_keys{zs}.bin')[a.kf * 512:(a.kf + 1) * 512]
     pal = [color(cg[i * 2] | (cg[i * 2 + 1] << 8)) for i in range(256)]
     for pl, car in enumerate((a.car1, a.car2)):
         carkf = rd(f'car_kf{(a.dmg1, a.dmg2)[pl]}.bin')
@@ -129,7 +131,7 @@ def main():
             pal[128 + pl * 16 + i] = color(carkf[o + i * 2] | (carkf[o + i * 2 + 1] << 8))
     sky = rd('sky_tables.bin')[a.kf * k['SKY_TABLE_SIZE']:]
     road_t, road_m = decode_tiles(rd('road_tiles.bin'), 4), rd('road_map.bin')
-    mtn_t, mtn_m = decode_tiles(rd('mtn_tiles.bin'), 4), rd('mtn_map.bin')
+    mtn_t, mtn_m = decode_tiles(rd(f'mtn_tiles{zs}.bin'), 4), rd(f'mtn_map{zs}.bin')
     bg3_t = decode_tiles(rd('bg3_tiles.bin'), 2)
     obj_t = decode_tiles(rd('obj_vram.bin'), 4)
     W, H = 256, 224
@@ -226,7 +228,8 @@ def main():
                     img[y, x] = pal[bp * 16 + c]
         else:
             for x in range(W):
-                c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, (y - 33 - a.hill) % 256, 4)
+                my = (y + 159 - a.hill) if y <= 32 + a.hill else (y - 33 - a.hill)
+                c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, my % 256, 4)
                 if c:
                     img[y, x] = pal[bp * 16 + c]
 

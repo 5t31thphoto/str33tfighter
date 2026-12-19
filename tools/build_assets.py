@@ -112,16 +112,32 @@ ROAD_PAL_B = {1: '3e7a2c', 2: '7e735c', 3: 'eceff0', 4: '575761', 5: '575761', 6
 # =============================================================================
 # Mountains (BG2): 512 x 64, map rows 0-7, tile 0 forced blank
 # =============================================================================
-mtn, mtn_pal = load_indexed(f'{ASSETS}/bg/mountains.png')
-assert mtn.shape == (96, 512), 'mountains.png must be 512x96 (32 rows of clouds, then 64 of horizon)'
-mtn_tiles, mtn_map = tiles_and_map(np.vstack([np.zeros((8, 512), np.uint8), mtn]), 4, lambda ty, tx: 4)
-# row 0 of that stack is blank -> tile 0 is the blank tile. Horizon -> map rows 0-7,
-# clouds -> map rows 28-31 (screen lines 0-31 with BG2VOFS = -33).
-blank_row = [mtn_map[0][0]] * 64
-mtn_map = mtn_map[5:13] + [blank_row] * 20 + mtn_map[1:5]
-assert len(mtn_tiles) // 32 <= 512, f'horizon uses {len(mtn_tiles)//32} tiles (max 512)'
-blob('MtnTiles', 'mtn_tiles.bin', mtn_tiles)
-blob('MtnMap', 'mtn_map.bin', map_bytes_64x32(mtn_map))
+# Zones: each has its own horizon (BG2 tiles + map, streamed in while the
+# scenery is sunk behind a crest) and its own palette set (verge colours).
+# Map layout: horizon -> rows 0-7 (screen lines 33-96, BG2VOFS -33 below the
+# line-32 split), clouds -> rows 20-23 (lines 1-32, BG2VOFS 159 above it);
+# rows 24-31 stay blank so the horizon can sink 64 lines without showing clouds.
+ZONES = [('mountains.png', {1: '4a8a34', 2: '8c8068'}, {1: '3e7a2c', 2: '7e735c'}),
+         ('zone_desert.png', {1: 'c8a464', 2: 'a08458'}, {1: 'b8945a', 2: '927850'}),
+         ('zone_city.png', {1: '5a6068', 2: '8a8a90'}, {1: '50565e', 2: '7c7c84'})]
+zone_pals = []
+zone_chunks = []
+zone_sizes = []
+for zi, (png, ga, gb) in enumerate(ZONES):
+    zimg, zpal = load_indexed(f'{ASSETS}/bg/{png}')
+    assert zimg.shape == (96, 512), f'{png} must be 512x96 (32 rows of clouds, then 64 of horizon)'
+    zt, zm = tiles_and_map(np.vstack([np.zeros((8, 512), np.uint8), zimg]), 4, lambda ty, tx: 4)
+    blank_row = [zm[0][0]] * 64                    # stack row 0 is blank -> tile 0 blank
+    zm = zm[5:13] + [blank_row] * 12 + zm[1:5] + [blank_row] * 8
+    assert len(zt) // 32 <= 512, f'{png} uses {len(zt)//32} tiles (max 512)'
+    sfx = '' if zi == 0 else str(zi)
+    blob(f'MtnTiles{sfx}', f'mtn_tiles{sfx}.bin', zt)
+    blob(f'MtnMap{sfx}', f'mtn_map{sfx}.bin', map_bytes_64x32(zm))
+    zone_pals.append((zpal, ga, gb))
+    zone_chunks.append((len(zt) + 1023) // 1024)
+    zone_sizes.append(len(zt))
+mtn_pal = zone_pals[0][0]
+const('NZONES', len(ZONES))
 MTN_GLOW = {7: 'ffd070'}       # city windows light up at night
 
 # =============================================================================
@@ -524,7 +540,7 @@ HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '181820', 6: 'ffd020', 7: 'e030
        17: '00e020', 18: 'ffffff', 19: 'b8e8f0',             # big lettering, top half
        21: '00e020', 22: '00a8a0', 23: '6a1a70'}             # big lettering, bottom half
 
-cgram_all = bytearray()
+cgram_zone = [bytearray() for _ in ZONES]
 sky_all = bytearray()
 stars_on = []
 SKY_STEP = 2
@@ -561,8 +577,15 @@ for k in range(KF):
             col = shade(hexrgb(DARK_SMOKE[i]), tint, night)
         cg[192 + i] = bgr555(col)
     cg[0] = bgr555(zen)
-    for v in cg:
-        cgram_all += bytes((v & 0xff, v >> 8))
+    for zi, (zpal, ga, gb) in enumerate(zone_pals):
+        for i in range(1, 16):
+            cg[64 + i] = bgr555(shade(zpal[i], tint, night, MTN_GLOW.get(i)))
+        for i, c in ga.items():
+            cg[32 + i] = bgr555(shade(hexrgb(c), tint, night))
+        for i, c in gb.items():
+            cg[48 + i] = bgr555(shade(hexrgb(c), tint, night))
+        for v in cg:
+            cgram_zone[zi] += bytes((v & 0xff, v >> 8))
     # sky gradient: CGRAM color 0 every 2 lines from line 0 to the horizon
     for i in range(HORIZON // SKY_STEP):
         t = (i * SKY_STEP / (HORIZON - 1)) ** 1.6
@@ -570,7 +593,9 @@ for k in range(KF):
         sky_all += bytes((SKY_STEP, 0, 0, v & 0xff, v >> 8))
     sky_all += b'\x00'
     stars_on.append(1 if night >= 0.6 else 0)
-blob('CgramKeys', 'cgram_keys.bin', bytes(cgram_all))
+for zi in range(len(ZONES)):                 # 32 KB each: a whole bank, so the
+    sfx = '' if zi == 0 else str(zi)         # keyframe offsets are the same in all
+    blob(f'CgramKeys{sfx}', f'cgram_keys{sfx}.bin', bytes(cgram_zone[zi]))
 # per-car tinted palettes, one set per damage level:
 # CarKf<d>: ((car*2 + alt) * 64 + k) * 32 bytes
 
@@ -835,6 +860,13 @@ table('VsMapBank', '.word', [f'^VsMaps{a}' for a in range(NCARS)], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)
 table('CgramPtr', '.word', [f'.loword(CgramKeys + {k * 512})' for k in range(KF)], 8)
 table('GlintPtr', '.word', [f'.loword(GlintTables + {o})' for o in glint_offs + [GLINT_EMPTY]], 8)
+table('ZoneCgBank', '.word', ['^CgramKeys', '^CgramKeys1', '^CgramKeys2'])
+table('ZoneTileAddr', '.word', ['.loword(MtnTiles)', '.loword(MtnTiles1)', '.loword(MtnTiles2)'])
+table('ZoneTileBank', '.word', ['^MtnTiles', '^MtnTiles1', '^MtnTiles2'])
+table('ZoneMapAddr', '.word', ['.loword(MtnMap)', '.loword(MtnMap1)', '.loword(MtnMap2)'])
+table('ZoneMapBank', '.word', ['^MtnMap', '^MtnMap1', '^MtnMap2'])
+table('ZoneTileChunks', '.word', zone_chunks)
+table('ZoneTileSize', '.word', zone_sizes)
 table('LightPtr', '.word', [f'.loword(LightTables + {k * LIGHT_TABLE_SIZE})' for k in range(LIGHT_LEVELS)], 8)
 
 with open(os.path.join(OUT, 'gen_const.inc'), 'w') as f:
@@ -845,5 +877,5 @@ with open(os.path.join(OUT, 'gen.inc'), 'w') as f:
     f.write('\n'.join(inc) + '\n')
 
 used = sum(banks.values())
-print(f'road tiles {len(road_tiles)//32}, mountain tiles {len(mtn_tiles)//32}, bg3 tiles {len(bg3)}')
+print(f'road tiles {len(road_tiles)//32}, zone tile chunks {zone_chunks}, bg3 tiles {len(bg3)}')
 print(f'blobs {len(blobs)}, ROM data {used/1024:.1f} KB in banks', {b: f'{v/1024:.1f}K' for b, v in banks.items() if v})

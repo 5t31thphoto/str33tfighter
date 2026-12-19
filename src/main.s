@@ -87,6 +87,13 @@ bg2_fp:         .res 2
 bg2_scroll:     .res 2
 cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
 mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
+mtn_vofs:       .res 2          ; ... and its vertical scroll (hill, sink, shake)
+zone:           .res 2          ; current zone (horizon art + verge colours)
+zone_t:         .res 2          ; frames until the next zone change
+zone_phase:     .res 2          ; 0 cruising, 1 sinking, 2 streaming, 3 rising
+zone_chunk:     .res 2          ; next 1 KB chunk to stream
+sink:           .res 2          ; lines the horizon is sunk behind the crest
+cgram_bank:     .res 2          ; bank of this zone's palette keyframes
 post_z:         .res POST_COUNT*2
 obj_kind:       .res POST_COUNT*2   ; bits 0-1 type (0 lamps, 1 billboard, 2 sign), bit 2 right side, bits 4-5 ad, bit 15 smashed
 obj_seq:        .res 2          ; position in RoadsidePattern
@@ -888,7 +895,7 @@ ScheduleUpload:
         stz     cgram_dirty
         lda     #UPL_CGRAM
         sta     upl_kind
-        bra     @done
+        jmp     @done
 :       lda     stars_dirty
         beq     :++
         stz     stars_dirty
@@ -897,36 +904,69 @@ ScheduleUpload:
         beq     :+
         lda     #UPL_STARS_ON
 :       sta     upl_kind
-        bra     @done
+        jmp     @done
 :       lda     hud_dirty
         beq     :+
         stz     hud_dirty
         lda     #UPL_HUD
         sta     upl_kind
-        bra     @done
+        jmp     @done
+:       lda     zone_phase              ; zone change: stream the next horizon
+        cmp     #2
+        bne     :++
+        lda     zone_chunk
+        ldx     zone
+        txy
+        pha
+        txa
+        asl
+        tax
+        pla
+        sec
+        sbc     ZoneTileChunks,x
+        cmp     #4                      ; tiles, then 4 KB of map
+        bcc     :+
+        bmi     :+
+        lda     #3                      ; done: rise, with this zone's colours
+        sta     zone_phase
+        lda     ZoneCgBank,x
+        sta     cgram_bank
+        stz     cgram_dirty
+        lda     #UPL_CGRAM
+        sta     upl_kind
+        jmp     @done
+:       lda     #UPL_ZONE
+        sta     upl_kind
+        jmp     @done
 :       lda     sky_want                ; small streamed sprites next: sky slot,
         cmp     sky_vram                ; door slots, billboard blocks
         beq     :+
         sta     sky_vram
         lda     #UPL_SKY
         sta     upl_kind
-        bra     @done
+        jmp     @done
 :       ldx     #0
         jsr     @door
-        bcs     @done
+        bcc     :+
+        jmp     @done
+:
         ldx     #2
         jsr     @door
-        bcs     @done
+        bcc     :+
+        jmp     @done
+:
         lda     bb_want
         cmp     bb_vram
         beq     :+
         sta     bb_vram
         lda     #UPL_BB
         sta     upl_kind
-        bra     @done
+        jmp     @done
 :       ldx     upl_rr                  ; try player upl_rr first, then the other
         jsr     @try
-        bcs     @done
+        bcc     :+
+        jmp     @done
+:
         lda     upl_rr
         eor     #2
         tax
@@ -1089,7 +1129,7 @@ VBL:
         cpx     #SC_FIGHT
         beq     :+
         jsr     MenuFx
-        bra     @nofx
+        jmp     @nofx
 :
         lda     flash_t
         beq     @noflash
@@ -1119,23 +1159,29 @@ VBL:
         adc     hill
         sta     VTIMEL
         RW a16                          ; horizon scenery sits on the hill's horizon
-        lda     #$FFFF & -33
-        sec
-        sbc     hill
-        ldx     quake_t                 ; shake: +-2 lines
-        beq     @vofs
-        pha
+        lda     #0                      ; shake: +-2 lines
+        ldx     quake_t
+        beq     :++
         lda     frame_count
         and     #2
         beq     :+
-        pla
+        lda     #$FFFF & -4
+:       inc     a
+        inc     a
+:       sta     tmp0
+        sec                             ; below the split: -33 - hill - sink
+        sbc     #33
         sec
-        sbc     #2
-        bra     @vofs
-:       pla
+        sbc     hill
+        sec
+        sbc     sink
+        sta     mtn_vofs
+        lda     tmp0                    ; clouds above it: 159 - hill
         clc
-        adc     #2
-@vofs:  RW a8
+        adc     #159
+        sec
+        sbc     hill
+        RW a8
         sta     BG2VOFS
         xba
         and     #3
@@ -1176,10 +1222,14 @@ IrqSplit:
         sta     f:BG2HOFS
         lda     f:mtn_latch+1
         sta     f:BG2HOFS
+        lda     f:mtn_vofs
+        sta     f:BG2VOFS
+        lda     f:mtn_vofs+1
+        sta     f:BG2VOFS
         rtl
 
 UploadJump:
-        .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar, UplSky, UplDoor, UplBB
+        .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar, UplSky, UplDoor, UplBB, UplZone
 
 UplNone:
         rts
@@ -1192,7 +1242,7 @@ UplCgram:
         sta     BBAD6
         ldx     cgram_ptr
         stx     A1T6L
-        lda     #^CgramKeys
+        lda     cgram_bank              ; this zone's keyframes (same offsets)
         sta     A1B6
         ldx     #512
         stx     DAS6L
@@ -1295,6 +1345,64 @@ DmaVramPrepared:                        ; A1T6/A1B6 set, x = VRAM word addr, y =
 
 ; Stream one car frame into that player's OBJ slot, one 12-tile row per DMA.
 ; The DMA source address auto-advances, so only VMADD/DAS change per row.
+; One 1 KB chunk of the next zone's horizon (BG2 is sunk out of sight).
+UplZone:
+        RW_assume a8i16
+        RW a16
+        lda     zone
+        asl
+        tax
+        lda     zone_chunk
+        cmp     ZoneTileChunks,x
+        bcs     @map
+        xba                             ; tiles: chunk * 1024
+        asl
+        asl
+        sta     tmp0
+        clc
+        adc     ZoneTileAddr,x
+        sta     A1T6L
+        lda     ZoneTileSize,x          ; last chunk: only what is there
+        sec
+        sbc     tmp0
+        cmp     #1024
+        bcc     :+
+        lda     #1024
+:       tay
+        lda     tmp0
+        lsr
+        clc
+        adc     #VRAM_BG2_TILES >> 1
+        pha
+        lda     ZoneTileBank,x
+        bra     @go
+@map:   sec
+        sbc     ZoneTileChunks,x
+        xba
+        asl
+        asl
+        sta     tmp0
+        clc
+        adc     ZoneMapAddr,x
+        sta     A1T6L
+        ldy     #1024
+        lda     tmp0
+        lsr
+        clc
+        adc     #VRAM_BG2_MAP >> 1
+        pha
+        lda     ZoneMapBank,x
+@go:    RW a8
+        sta     A1B6
+        RW a16
+        plx
+        RW a8
+        jsr     DmaVramPrepared
+        RW a16
+        inc     zone_chunk
+        RW a8
+        rts
+
 UplCar:
         RW_assume a8i16
         RW a16

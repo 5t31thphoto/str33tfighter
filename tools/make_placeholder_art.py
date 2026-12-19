@@ -502,6 +502,122 @@ def mountains():
     return im
 
 
+# ---------------------------------------------------------------- zones (BG2)
+# Same layout as mountains(): rows 0-31 clouds (kept inside the band), rows
+# 32-95 horizon. Same palette roles: 1-3 far, 4-5 highlight, 6/8 near land,
+# 7 lit windows (glow at night), 9-10 near detail, 11-12 structures, 13-15 clouds.
+DESERT_PAL = [(255, 0, 255)] + [hx(c) for c in (
+    'd89060', 'b86a44', '8c4c34', 'f4c890', 'e0a870', 'c8a060', 'ffd070',
+    'a88048', '6a7a3a', '4a5a2a', '7a4030', '5a2c22', 'fbf2e4', 'eadcc8', 'c8b8a4')]
+CITY_PAL = [(255, 0, 255)] + [hx(c) for c in (
+    '7c84a4', '5e6688', '444a68', 'c4ccdc', '9aa2bc', '3c5a4c', 'ffd070',
+    '2c4438', '1e3028', '141e1a', '303448', '20222e', 'f6f6fb', 'd2d6e8', 'a6acc8')]
+
+
+def _clouds(px, rc, Wm, banks):
+    for cx, cy, w in banks:
+        for k in range(int(w / 9)):
+            bx = cx + k * 9 + rc.randint(-3, 3)
+            br = rc.randint(5, 9)
+            by = cy - rc.randint(0, 5)
+            for yy in range(by - br, cy + 1):
+                for xx in range(bx - br, bx + br + 1):
+                    if (xx - bx) ** 2 + (yy - by) ** 2 <= br * br and 0 <= yy < 32:
+                        X = xx % Wm
+                        top = (xx - bx) ** 2 + (yy - by + 2) ** 2 <= (br - 2) ** 2 and yy < by - 1
+                        c = CL_W if top else CL_M
+                        if yy >= cy - 1:
+                            c = CL_S
+                        if px[X, yy] == 0 or c == CL_W or px[X, yy] == CL_S:
+                            px[X, yy] = c
+
+
+def desert():
+    """Canyon country: flat-topped mesas and buttes with strata, dunes, scrub."""
+    import random
+    Wm, Hm = 512, 96
+    im = Image.new('P', (Wm, Hm), 0)
+    px = im.load()
+    r = random.Random(11)
+    _clouds(px, random.Random(12), Wm, ((80, 26, 50), (300, 22, 40), (430, 28, 60)))
+    dunes = _noise1d(Wm, 5, 41)
+    # far mesas: plateaus with steep sides, layered strata, lit from the left
+    for layer, (y0, lit, shade, n) in enumerate(((44, FAR_L, FAR_M, 6), (58, FAR_M, FAR_D, 7))):
+        for _ in range(n):
+            cx, w = r.randint(0, Wm - 1), r.randint(30, 80)
+            top = y0 + r.randint(-6, 6)
+            for dx in range(-w // 2 - 8, w // 2 + 9):
+                x = (cx + dx) % Wm
+                edge = abs(dx) - w // 2
+                t = top + (max(0, edge) * 3 if edge > 0 else 0) + ((x * 7) % 3 == 0)
+                for y in range(max(t, 0), Hm):
+                    c = lit if dx < w // 6 else shade
+                    if (y - top) % 7 == 3:
+                        c = SNOW_S if c == lit else shade      # pale stratum
+                    if y - t < 2:
+                        c = SNOW if c != shade else SNOW_S     # sunlit rim
+                    if px[x, y] in (0, CL_W, CL_M, CL_S) or layer:
+                        px[x, y] = c
+    for x in range(Wm):
+        ht = int(32 + 52 - 5 * (dunes[x] + 1))                 # dunes
+        for y in range(ht, Hm):
+            px[x, y] = HILL_L if y < ht + 2 else HILL_D
+        if x % 23 in (0, 1) and r.random() < 0.7:              # saguaros on the dunes
+            for y in range(ht - 7, ht):
+                px[x, y] = TREE
+            if x % 23 == 0:
+                for y in range(ht - 5, ht - 2):
+                    px[(x - 2) % Wm, y] = TREE
+                px[(x - 1) % Wm, ht - 3] = TREE
+        tt = int(32 + 60 - 2 * (dunes[(x * 3) % Wm] + 1))       # scrub at the road edge
+        for y in range(tt, Hm):
+            px[x, y] = TREE_D if (y < tt + 1 and x % 4) else CITY_D
+    return im
+
+
+def city():
+    """Downtown: layered towers with lit windows (they glow at night), bridges."""
+    import random
+    Wm, Hm = 512, 96
+    im = Image.new('P', (Wm, Hm), 0)
+    px = im.load()
+    r = random.Random(21)
+    _clouds(px, random.Random(22), Wm, ((40, 24, 60), (250, 28, 50), (400, 22, 70)))
+    for base, lit, shade, hmin, hmax, wins in ((86, FAR_M, FAR_D, 16, 44, False),
+                                              (90, CITY, CITY_D, 10, 34, True)):
+        x = 0
+        while x < Wm:
+            bw = r.randint(10, 22)
+            bh = r.randint(hmin, hmax)
+            if r.random() < 0.15:
+                bh += 14                                        # a landmark tower
+            top = base - bh
+            for xx in range(x, x + bw):
+                X = xx % Wm
+                for yy in range(top, Hm):
+                    px[X, yy] = lit if xx < x + bw - 3 else shade
+            if not wins:
+                for xx in range(x + 1, x + bw - 1, 3):
+                    px[xx % Wm, top] = SNOW_S
+            else:
+                for yy in range(top + 2, base - 1, 3):
+                    for xx in range(x + 1, x + bw - 2, 2):
+                        if r.random() < 0.55:
+                            px[xx % Wm, yy] = WIN
+            if r.random() < 0.35:                               # antenna
+                for yy in range(top - 6, top):
+                    px[(x + bw // 2) % Wm, yy] = SNOW if yy == top - 6 else shade
+            x += bw + r.randint(0, 3)
+    for x in range(Wm):                                         # elevated road + trees
+        for y in range(90, Hm):
+            px[x, y] = TREE_D if y > 91 else HILL_L
+        if x % 9 < 5:
+            for y in range(87, 90):
+                if abs(x % 9 - 2) + (y - 87) < 3:
+                    px[x, y] = TREE
+    return im
+
+
 # ---------------------------------------------------------------- font (2bpp)
 FONT_CHARS = " 0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ!.-"
 FONT_5x7 = {
@@ -575,6 +691,8 @@ def main():
         save_indexed(nitro(k), MISC_PAL, f'{ROOT}/sprites/nitro_{k}.png')
         save_indexed(smoke(k), MISC_PAL, f'{ROOT}/sprites/smoke_{k}.png')
     save_indexed(mountains(), MTN_PAL, f'{ROOT}/bg/mountains.png')
+    save_indexed(desert(), DESERT_PAL, f'{ROOT}/bg/zone_desert.png')
+    save_indexed(city(), CITY_PAL, f'{ROOT}/bg/zone_city.png')
     print('placeholder art written to', os.path.abspath(ROOT))
 
 

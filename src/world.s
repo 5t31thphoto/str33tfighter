@@ -18,6 +18,13 @@ WorldInit:
         sta     curve_timer
         stz     hill
         stz     hill_target
+        stz     zone                    ; every match starts in the mountains
+        stz     zone_phase
+        stz     sink
+        lda     #ZONE_FRAMES
+        sta     zone_t
+        lda     ZoneCgBank
+        sta     cgram_bank
         stz     hill_idx
         lda     HillLength
         sta     hill_timer
@@ -148,7 +155,46 @@ WorldUpdate:
         tax
         lda     HillLength,x
         sta     hill_timer
-@hease: lda     frame_count
+@hease:
+        ; ---- zones: now and then the road crests a big hill, the horizon
+        ; sinks behind it, the next zone streams in and rises into view
+        lda     zone_phase
+        bne     @zph
+        dec     zone_t
+        bne     @zdone
+        lda     #1
+        sta     zone_phase
+        bra     @zdone
+@zph:   lda     #12                     ; hold a crest throughout
+        sta     hill_target
+        lda     zone_phase
+        cmp     #1
+        bne     @z3
+        lda     hill                    ; sink once the crest has built
+        cmp     #6
+        bmi     @zdone
+        inc     sink
+        lda     sink
+        cmp     #ZONE_SINK
+        bcc     @zdone
+        lda     zone
+        inc     a
+        cmp     #NZONES
+        bcc     :+
+        lda     #0
+:       sta     zone
+        stz     zone_chunk
+        lda     #2
+        sta     zone_phase
+        bra     @zdone
+@z3:    cmp     #3
+        bne     @zdone                  ; 2: the upload scheduler streams it
+        dec     sink
+        bne     @zdone
+        stz     zone_phase
+        lda     #ZONE_FRAMES
+        sta     zone_t
+@zdone: lda     frame_count
         and     #3
         bne     @hdone
         lda     hill

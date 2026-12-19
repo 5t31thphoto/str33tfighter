@@ -77,6 +77,9 @@ UPL_CAR         = 10
 UPL_SKY         = 12                    ; sun or moon into the shared sky slot
 UPL_DOOR        = 14                    ; a player's door pose into its door slot
 UPL_BB          = 16                    ; nearest billboard at its size
+UPL_ZONE        = 18                    ; 1 KB of the next zone's horizon tiles / map
+ZONE_FRAMES     = 2100                  ; frames between zone changes (~35 s)
+ZONE_SINK       = 64                    ; lines the horizon sinks behind the crest
 
 ; Scenes (word values, jump table offsets)
 SC_TITLE        = 0
