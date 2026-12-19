@@ -365,6 +365,13 @@ EnterFight:
         HDMA_set_absolute 3, 3, CGADD,   SkyTables
         HDMA_set_absolute 4, 4, WH0,     win_buf0       ; headlight cones
         HDMA_set_absolute 5, 2, COLDATA, LightTables    ; headlight falloff
+        ; Turn HDMA on inside vblank: enabled mid-frame, channels run from stale
+        ; table state and the sky channel scribbles over CGRAM (black blotches
+        ; in the scenery until the next palette keyframe).
+:       lda     HVBJOY                  ; leave any vblank we are in
+        bmi     :-
+:       lda     HVBJOY                  ; then wait for the next one
+        bpl     :-
         lda     #%00111111
         sta     HDMAEN
 

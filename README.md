@@ -24,7 +24,7 @@ Title screen → **car select** (both players pick from a 3×2 grid at the same 
 
 **CPU players:** the select screen counts down from 10. Anyone who hasn't locked in by zero gets their default car (P1 Stingray, P2 Testarossa) driven by the CPU (`src/bot.s`). So one person can play alone from either pad, and with nobody there two CPUs fight, back to select, and so on. After the match a human winner presses any button to go back to select; a CPU winner moves on by itself after a couple of seconds.
 
-**Damage:** as a car's health drops its paint gets dirtier and duller and the chrome loses its shine. Badly damaged, the glass is cracked, a taillight is out, and sparks fly off the rear corners.
+**Damage:** as a car's health drops its paint gets dirtier and duller, the chrome loses its shine, and light smoke billows off the deck. Badly damaged, the glass is cracked, a taillight is out, thick dark smoke pours off it and sparks fly off the rear corners.
 
 **Cars:** '63 Stingray (Deep Lagoon, plum accent), Testarossa (Obsidian Plum, teal accent), Countach, '69 Charger, DeLorean, 930 Turbo.
 

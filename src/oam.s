@@ -723,8 +723,8 @@ DrawSmoke:
 @out:   rts
 
 ;-------------------------------------------------------------------------------
-; Damage: sparks off a wrecked body (the wear itself is in the palettes).
-; Drawn behind the cars, cosmetic.
+; Damage: smoke off the deck (light when dented, dark when wrecked) and sparks
+; off a wrecked body; the wear itself is in the palettes. Drawn behind the cars.
 DrawDamage:
         RW_assume a16i16
         lda     p_dmg,x
@@ -748,6 +748,80 @@ DrawDamage:
         clc
         adc     p_yoff,x
         sta     car_top
+        ; smoke: puffs on a 32-frame cycle rise off the deck, swell, sway and
+        ; tumble (flip every few frames). Dented: 2 light puffs. Wrecked: 3 dark.
+        lda     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        ldy     p_dmg,x
+        cpy     #2
+        bne     :+
+        lda     #(OBJ_PRIO3 | OBJ_PAL_SMOKE) << 8
+:       sta     car_attr
+        stz     car_c                   ; puff number
+@puff:  lda     car_c                   ; phase = frame + car offset + puff * 11
+        asl
+        asl
+        asl
+        clc
+        adc     car_c
+        adc     car_c
+        adc     car_c
+        adc     frame_count
+        adc     DmgPhase,x
+        and     #31
+        sta     car_r
+        lda     car_c                   ; columns at the deck: 40, 30, 50 px in
+        asl
+        tay
+        lda     PuffX,y
+        clc
+        adc     car_left
+        sta     oam_x
+        lda     car_r                   ; sway
+        lsr
+        lsr
+        and     #7
+        tay
+        lda     PuffSway,y
+        and     #$00FF
+        clc
+        adc     oam_x
+        sec
+        sbc     #2
+        sta     oam_x
+        lda     car_r                   ; rises a pixel a frame
+        eor     #$FFFF
+        sec
+        adc     car_top
+        clc
+        adc     #30
+        sta     oam_y
+        lda     car_r                   ; young puff, then grown
+        cmp     #12
+        lda     #0
+        bcc     :+
+        lda     #2
+:       tay
+        lda     SmokeTiles,y
+        ora     car_attr
+        sta     oam_attr
+        lda     car_r                   ; tumble
+        and     #4
+        beq     :+
+        lda     #OBJ_HFLIP << 8
+        tsb     oam_attr
+:       jsr     OamAdd
+        inc     car_c
+        lda     car_c
+        cmp     #2
+        bcs     :+
+        jmp     @puff
+:       lda     p_dmg,x
+        cmp     #2
+        bne     @spark
+        lda     car_c
+        cmp     #3
+        bcs     @spark
+        jmp     @puff
 @spark: lda     p_dmg,x
         cmp     #2
         bne     @out
@@ -777,3 +851,5 @@ DrawDamage:
 @out:   rts
 
 DmgPhase:       .word 0, 13
+PuffX:          .word 40, 30, 50
+PuffSway:       .byte 2, 3, 4, 4, 3, 2, 1, 1

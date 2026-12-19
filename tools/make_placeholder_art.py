@@ -325,13 +325,30 @@ def spark(k):
 
 
 def smoke(k):
-    """Tyre smoke puff."""
+    """Billowing smoke puff: lumpy, lit from the top left, ragged dithered rim.
+    k=0 young and tight, k=1 grown and broken up."""
+    import random
+    r = random.Random(40 + k)
     im = Image.new('P', (16, 16), 0)
-    d = ImageDraw.Draw(im)
-    r = 4 + 2 * k
-    d.ellipse((8 - r, 10 - r, 8 + r, 10 + r // 2 + 2), fill=4)
-    d.ellipse((8 - r + 2, 10 - r + 1, 8 + r - 3, 10), fill=3)
-    d.ellipse((3, 9, 7, 13), fill=14)
+    px = im.load()
+    lumps = [(8, 9, 4 + k)] + [(8 + r.uniform(-3.5, 3.5) * (1 + k * 0.4), 9 + r.uniform(-3.5, 2) * (1 + k * 0.3),
+                                 r.uniform(2.2, 3.4) + k) for _ in range(4 + k * 2)]
+    for y in range(16):
+        for x in range(16):
+            best = None
+            for cx, cy, rr in lumps:
+                d = ((x - cx) ** 2 + (y - cy) ** 2) ** 0.5 / rr
+                if d <= 1 and (best is None or d < best[0]):
+                    best = (d, cx, cy, rr)
+            if best is None:
+                continue
+            d, cx, cy, rr = best
+            if d > 0.8 and (x + y + k) % 2:          # ragged rim
+                continue
+            if k and d > 0.55 and r.random() < 0.18:   # broken up as it thins
+                continue
+            light = (cx - x) + (cy - y)                # lit from the top left
+            px[x, y] = 3 if light > rr * 0.6 else (4 if light > -rr * 0.3 else 14)
     return im
 
 
@@ -524,6 +541,10 @@ def main():
     # Cars are pre-rendered by tools/render_cars.py (SDF raymarcher); this script
     # only makes the remaining 2D placeholders.
     import sys
+    if '--smoke' in sys.argv:
+        for k in range(2):
+            save_indexed(smoke(k), MISC_PAL, f'{ROOT}/sprites/smoke_{k}.png')
+        return
     if '--env' in sys.argv:                    # environment only: posts + horizon
         for i, h in enumerate((5, 8, 11, 15)):
             save_indexed(post(h, 16), MISC_PAL, f'{ROOT}/sprites/post_s{i}.png')
