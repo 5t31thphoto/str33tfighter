@@ -18,6 +18,18 @@
 ;   Testarossa:  Fwd, Fwd + B      Flat-12 Tornado (2 hits)
 ;                Back, Fwd + Y     Strake Razor (2 hits)
 ;                Down, Down + X    Rosso Inferno (beats other projectiles)
+;   Countach:    Fwd, Fwd + B      Wedge Rush (2 hits)
+;                Back, Fwd + Y     Scissor Guillotine (3 hits)
+;                Down, Down + X    Toro Flame
+;   69 Charger:  Fwd, Fwd + B      Hemi Ram (slow, huge)
+;                Back, Back + Y    Burnout (4 hits)
+;                Down, Down + X    Ramp Jump
+;   DeLorean:    Fwd, Fwd + B      88 MPH (vanishes, reappears behind)
+;                Back, Back + Y    Gullwing Slam (2 hits)
+;                Down, Down + X    Plutonium Bolt (fast)
+;   930 Turbo:   Fwd, Fwd + B      Turbo Lag (slow start, huge)
+;                Back, Fwd + Y     Whale Tail (rolling, 2 hits)
+;                Down, Down + X    Wastegate (beats other projectiles)
 ; CANCELS (on contact): Door Slap -> Handbrake Whip or special; Whip -> special
 
 DIR_B           = 1
@@ -40,6 +52,19 @@ MOVE_SHOTGUN    = 16
 MOVE_TORNADO    = 18
 MOVE_RAZOR      = 20
 MOVE_INFERNO    = 22
+MOVE_WEDGE      = 24
+MOVE_SCISSOR    = 26
+MOVE_TORO       = 28
+MOVE_HEMI       = 30
+MOVE_BURNOUT    = 32
+MOVE_RAMP       = 34
+MOVE_FLUX       = 36
+MOVE_GULLWING   = 38
+MOVE_PLUTONIUM  = 40
+MOVE_TURBOLAG   = 42
+MOVE_WHALETAIL  = 44
+MOVE_WASTEGATE  = 46
+TELE_DIST       = 96 << 4               ; 88 MPH: reappear this far behind the opponent
 
 ; Jump and air moves
 JUMP_LEN        = 32                    ; airborne frames (JumpLift has JUMP_LEN+1 entries)
@@ -55,45 +80,73 @@ DIVE_LAG        = 12
 
 ;-------------------------------------------------------------------------------
 ; Move data, indexed by move id.
-;              door chk  blst nitr thrw hydr bigb splt shot torn razr infr
-MvStartup:  .word  4,   5,  10,   3,   4,   4,   4,   4,   6,   6,   3,  14
-MvActive:   .word  6,   6,   6,  14,   3,  23,  16,  22,   4,  21,  10,   6
-MvRecover:  .word 12,  14,  18,  18,  22,  12,  20,  16,  16,  12,  16,  22
-MvDamage:   .word  8,  11,   9,  13,  14,  14,  16,   5,  12,   9,   7,  15
-MvReach:    .word 108, 104,  0, 100, 100, 104, 100, 110,   0, 112, 104,   0
-MvDash:     .word  0,  24,   0,  96,   0,  40, 112,   8,   0,  48,  80,   0
-MvStun:     .word 16,  20,  18,  22,  16,  24,  26,  12,  20,  18,  14,  24
-MvKnock:    .word 40,  64,  40,  72,  64,  64,  88,  24,  56,  56,  48,  64
+;              door whip blst nitr thrw hydr bigb splt shot torn razr infr | wedg scis toro hemi burn ramp flux gull plut tlag whal wast
+MvStartup:  .word  4,   5,  10,   3,   4,   4,   4,   4,   6,   6,   3,  14,    4,   6,   8,  10,   5,   6,  16,   5,   6,  14,   5,  12
+MvActive:   .word  6,   6,   6,  14,   3,  23,  16,  22,   4,  21,  10,   6,   18,  18,   6,  16,  24,  21,   6,  14,   4,  12,  22,   6
+MvRecover:  .word 12,  14,  18,  18,  22,  12,  20,  16,  16,  12,  16,  22,   18,  16,  18,  22,  16,  14,  16,  14,  18,  16,  14,  20
+MvDamage:   .word  8,  11,   9,  13,  14,  14,  16,   5,  12,   9,   7,  15,    8,   6,  11,  18,   4,  15,  13,   8,   8,  17,   7,  13
+MvReach:    .word 108, 104,  0, 100, 100, 104, 100, 110,   0, 112, 104,   0,  104, 108,   0, 100, 112, 104, 112, 108,   0, 104, 108,   0
+MvDash:     .word  0,  24,   0,  96,   0,  40, 112,   8,   0,  48,  80,   0,  104,  16,   0, 120,   0,  56,   0,  24,   0, 128,  40,   0
+MvStun:     .word 16,  20,  18,  22,  16,  24,  26,  12,  20,  18,  14,  24,   20,  14,  20,  28,  10,  24,  22,  18,  16,  26,  16,  24
+MvKnock:    .word 40,  64,  40,  72,  64,  64,  88,  24,  56,  56,  48,  64,   56,  32,  48,  96,  20,  72,  64,  40,  36,  88,  48,  64
 MvFrame:    .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; startup
             .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
+            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_BRAKE, FR_WHIP1, FR_LEAN
+            .word FR_BRAKE, FR_IDLE, FR_BRAKE, FR_BRAKE, FR_IDLE, FR_BRAKE
 MvFrameA:   .word FR_IDLE, FR_WHIP2, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; active
             .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
+            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_LEAN, FR_WHIP2, FR_IDLE
+            .word FR_WHIP2, FR_IDLE, FR_BRAKE, FR_LEAN, FR_IDLE, FR_BRAKE
 MvFrameR:   .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; recovery
             .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
-MvDoor:     .word  1,   0,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0
+            .word FR_IDLE, FR_IDLE, FR_BRAKE, FR_IDLE, FR_WHIP1, FR_BRAKE
+            .word FR_WHIP1, FR_IDLE, FR_BRAKE, FR_IDLE, FR_IDLE, FR_BRAKE
+MvDoor:     .word  1,   0,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0,    0,   1,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0
 MvKind:     .word K_MELEE, K_MELEE, K_BLAST, K_NITRO, K_THROW, K_AIR
             .word K_NITRO, K_MELEE, K_BLAST, K_AIR, K_MELEE, K_BLAST
-MvHits:     .word  1,   1,   1,   1,   1,   1,   1,   3,   1,   2,   2,   1
-MvGap:      .word  0,   0,   0,   0,   0,   0,   0,   7,   0,   9,   5,   0
-MvSpin:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   0,   0
-MvPSpeed:   .word  0,   0,   5,   0,   0,   0,   0,   0,   8,   0,   0,   3
-MvPLife:    .word  0,   0,  60,   0,   0,   0,   0,   0,  14,   0,   0,  90
-MvPBig:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1
-MvCancel:   .word  1,   2,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0
+            .word K_NITRO, K_MELEE, K_BLAST, K_NITRO, K_MELEE, K_AIR
+            .word K_TELE, K_MELEE, K_BLAST, K_NITRO, K_AIR, K_BLAST
+MvHits:     .word  1,   1,   1,   1,   1,   1,   1,   3,   1,   2,   2,   1,    2,   3,   1,   1,   4,   1,   1,   2,   1,   1,   2,   1
+MvGap:      .word  0,   0,   0,   0,   0,   0,   0,   7,   0,   9,   5,   0,    8,   6,   0,   0,   6,   0,   0,   7,   0,   0,   9,   0
+MvSpin:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   0,   0,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   0
+MvPSpeed:   .word  0,   0,   5,   0,   0,   0,   0,   0,   8,   0,   0,   3,    0,   0,   7,   0,   0,   0,   0,   0,   9,   0,   0,   4
+MvPLife:    .word  0,   0,  60,   0,   0,   0,   0,   0,  14,   0,   0,  90,    0,   0,  40,   0,   0,   0,   0,   0,  30,   0,   0,  80
+MvPBig:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1
+MvCancel:   .word  1,   2,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0
 ; K_AIR moves must have startup + active = 27 (LiftTab length).
 
 ; Specials per car: tap1, tap2, button, move.  0 terminates.
-SpecP1:     .word DIR_F, DIR_F, JOY_B, MOVE_BIGBLOCK
+SpecCar0:   .word DIR_F, DIR_F, JOY_B, MOVE_BIGBLOCK        ; 63 Stingray
             .word DIR_B, DIR_B, JOY_Y, MOVE_SPLIT
             .word DIR_D, DIR_D, JOY_X, MOVE_SHOTGUN
             .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
             .word 0
-SpecP2:     .word DIR_F, DIR_F, JOY_B, MOVE_TORNADO
+SpecCar1:   .word DIR_F, DIR_F, JOY_B, MOVE_TORNADO         ; Testarossa
             .word DIR_B, DIR_F, JOY_Y, MOVE_RAZOR
             .word DIR_D, DIR_D, JOY_X, MOVE_INFERNO
             .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
             .word 0
-SpecTable:  .addr SpecP1, SpecP2
+SpecCar2:   .word DIR_F, DIR_F, JOY_B, MOVE_WEDGE           ; Countach
+            .word DIR_B, DIR_F, JOY_Y, MOVE_SCISSOR
+            .word DIR_D, DIR_D, JOY_X, MOVE_TORO
+            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
+            .word 0
+SpecCar3:   .word DIR_F, DIR_F, JOY_B, MOVE_HEMI            ; 69 Charger
+            .word DIR_B, DIR_B, JOY_Y, MOVE_BURNOUT
+            .word DIR_D, DIR_D, JOY_X, MOVE_RAMP
+            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
+            .word 0
+SpecCar4:   .word DIR_F, DIR_F, JOY_B, MOVE_FLUX            ; DeLorean
+            .word DIR_B, DIR_B, JOY_Y, MOVE_GULLWING
+            .word DIR_D, DIR_D, JOY_X, MOVE_PLUTONIUM
+            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
+            .word 0
+SpecCar5:   .word DIR_F, DIR_F, JOY_B, MOVE_TURBOLAG        ; 930 Turbo
+            .word DIR_B, DIR_F, JOY_Y, MOVE_WHALETAIL
+            .word DIR_D, DIR_D, JOY_X, MOVE_WASTEGATE
+            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
+            .word 0
+SpecTable:  .addr SpecCar0, SpecCar1, SpecCar2, SpecCar3, SpecCar4, SpecCar5
 
 RollFrameOfT:
 .repeat 28, I
@@ -108,8 +161,6 @@ ThrownFrameOfT:                         ; tumbling away from the hit
 GameInit:
         RW_assume a8i16
         RW a16
-        lda     #GS_TITLE
-        sta     game_state
         stz     game_timer
         lda     #1
         sta     round_no
@@ -122,8 +173,6 @@ GameInit:
         sta     p_wins_shown+2
         stz     p_wins
         stz     p_wins+2
-        stz     car_vram                ; both VRAM slots hold frame 0 at boot
-        stz     car_vram+2
         stz     upl_rr
         stz     cgram_dirty
         stz     stars_dirty
@@ -137,11 +186,11 @@ GameInit:
         inx
         cpx     #64
         bne     :-
-        jsr     ResetPlayers
-        lda     #MSG_STR33T_FIGHTER
+        lda     #MSG_BLANK
         jsr     SetText11
         lda     #MSG_BLANK
         jsr     SetText13
+        jsr     StartRound
         RW a8
         rts
 
@@ -197,34 +246,7 @@ GameUpdate:
         rts
 
 GameJump:
-        .addr   StTitle, StIntro, StFight, StKO, StMatchEnd
-
-StTitle:
-        RW_assume a16i16
-        lda     #MSG_STR33T_FIGHTER
-        jsr     SetText11
-        lda     game_timer
-        and     #$0020
-        beq     :+
-        lda     #MSG_PRESS_START
-        bra     :++
-:       lda     #MSG_BLANK
-:       jsr     SetText13
-        inc     game_timer
-        stz     input_on
-        jsr     PlayersUpdate
-        lda     joy_trig
-        ora     joy_trig+2
-        and     #JOY_START
-        beq     :+
-        lda     #SFX_BLIP
-        jsr     PlaySfx
-        stz     p_wins
-        stz     p_wins+2
-        lda     #1
-        sta     round_no
-        jsr     StartRound
-:       rts
+        .addr   StIntro, StIntro, StFight, StKO, StMatchEnd
 
 StartRound:
         RW_assume a16i16
@@ -310,8 +332,6 @@ StMatchEnd:
         jsr     ResetPlayers
         stz     p_wins
         stz     p_wins+2
-        lda     #GS_TITLE
-        sta     game_state
         stz     game_timer
 :       rts
 
@@ -451,7 +471,8 @@ CheckSpecials:
         sbc     p_t1,x
         cmp     #MOTION_GAP + 1
         bcs     @none
-        lda     SpecTable,x
+        ldy     p_cari,x
+        lda     SpecTable,y
         sta     zp_s
         ldy     #0
 @entry: lda     (zp_s),y
@@ -699,7 +720,8 @@ PsAttack:
 @fset:  sta     p_frame,x
         ; tyre smoke while the handbrake whip is out
         stz     p_smoke,x
-        cpy     #MOVE_WHIP
+        lda     MvFrameA,y
+        cmp     #FR_WHIP2
         bne     :+
         lda     f_phase
         beq     :+
@@ -769,7 +791,24 @@ PsAttack:
         sta     p_flames,x
 
         ; ---- active frames
-@act:   lda     f_phase
+@act:   lda     f_kind
+        cmp     #K_TELE
+        bne     @act2
+        lda     f_phase
+        bne     :+
+        lda     #1                      ; 88 MPH: flicker out during startup
+        sta     p_hide,x
+        bra     @out
+:       cmp     #1
+        bne     @out
+        lda     p_hits,x
+        bne     @act2
+        lda     p_timer,x
+        dec     a
+        cmp     f_end1
+        bne     @act2
+        jsr     Teleport
+@act2:  lda     f_phase
         cmp     #1
         bne     @out
         ldy     p_move,x
@@ -791,6 +830,44 @@ PsAttack:
         cmp     p_nexthit,x
         bcc     @out
         jmp     TryHit
+@out:   rts
+
+; 88 MPH: reappear TELE_DIST on the far side of the opponent, turned around.
+; Does nothing if the opponent is too close to that wall (the hit still comes).
+Teleport:
+        RW_assume a16i16
+        ldy     f_opp
+        lda     p_facing,x
+        bne     @left
+        lda     p_x,y                   ; opponent to the right: land beyond them
+        clc
+        adc     #TELE_DIST
+        cmp     #X_MAX + 1
+        bcs     @out
+        bra     @set
+@left:  lda     p_x,y
+        sec
+        sbc     #TELE_DIST
+        bcc     @out
+        cmp     #X_MIN
+        bcc     @out
+@set:   sta     p_x,x
+        lda     p_facing,x
+        eor     #1
+        sta     p_facing,x
+        sta     p_vflip,x
+        lda     p_x,x                   ; flash where it lands
+        lsr
+        lsr
+        lsr
+        lsr
+        sta     spark_x
+        lda     #CAR_GROUND - 40
+        sta     spark_y
+        lda     #8
+        sta     spark_t
+        lda     #SFX_WHOOSH
+        jsr     PlaySfx
 @out:   rts
 
 ;-------------------------------------------------------------------------------

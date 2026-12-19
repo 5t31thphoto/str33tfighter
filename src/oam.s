@@ -196,7 +196,24 @@ HiBigMask: .word $02, $08, $20, $80
 ; vblank) resident in VRAM, so tiles and layout always match.
 DrawCar:
         RW_assume a16i16
-        phx
+        lda     p_hide,x                ; 88 MPH flicker
+        beq     :+
+        lda     frame_count
+        and     #2
+        beq     :+
+        rts
+:       phx
+        ldy     p_cari,x                ; per-car offsets into scratch
+        lda     CarDoorX,y
+        sta     car_dx
+        lda     CarDoorY,y
+        sta     car_dy
+        lda     CarFlameX1,y
+        sta     car_fx1
+        lda     CarFlameX2,y
+        sta     car_fx2
+        lda     CarFlameY,y
+        sta     car_fy
         ; screen position
         lda     p_x,x
         lsr
@@ -242,11 +259,9 @@ DrawCar:
 
         ; frame metadata
         lda     car_vram,x
-        cpx     #0
-        beq     :+
         clc
-        adc     #CAR_FRAMES
-:       tay
+        adc     p_carbase,x
+        tay
         lda     CarFrameRow,y
         and     #$00FF
         lsr
@@ -274,17 +289,17 @@ DrawCar:
         lda     car_left
         clc
         adc     #48
-        adc     CarDoorX,x
+        adc     car_dx
         bra     :++
 :       lda     car_left
         clc
         adc     #48 - 32
         sec
-        sbc     CarDoorX,x
+        sbc     car_dx
 :       sta     oam_x
         lda     car_top
         clc
-        adc     CarDoorY,x
+        adc     car_dy
         sta     oam_y
         lda     #1
         sta     oam_big
@@ -585,11 +600,11 @@ DrawFlames:
         sta     oam_attr
         lda     car_top
         clc
-        adc     CarFlameY,x
+        adc     car_fy
         sta     oam_y
-        lda     CarFlameX1,x
+        lda     car_fx1
         jsr     @one
-        lda     CarFlameX2,x
+        lda     car_fx2
         jsr     @one
 @out:   rts
 @one:   ldy     p_vflip,x               ; mirrored car: x' = 80 - x

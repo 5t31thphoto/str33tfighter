@@ -20,11 +20,12 @@ WinBufAddr:
 CarPal:         .word OBJ_PAL_P1, OBJ_PAL_P2
 CarTileHi:      .word 0, 1                      ; P2 slot starts at tile 256
 CarDoorTile:    .word TILE_DOOR_P1 & $1FF, TILE_DOOR_P2 & $1FF
-CarDoorX:       .word 33, 38                    ; hinge offset from car centre (tools/render_cars.py)
-CarDoorY:       .word 38, 38                    ; door sprite top in the 96px box
-CarFlameX1:     .word 19, 17                    ; tailpipe flame positions in the 96px box
-CarFlameX2:     .word 61, 63
-CarFlameY:      .word 80, 81
+; per car (stingray, testarossa, countach, charger, delorean, 930), measured by tools/render_cars.py
+CarDoorX:       .word 33, 38, 37, 38, 39, 32    ; hinge offset from car centre
+CarDoorY:       .word 38, 38, 38, 38, 38, 38    ; door sprite top in the 96px box
+CarFlameX1:     .word 19, 17, 33, 17, 32, 21    ; tailpipe flame positions in the 96px box
+CarFlameX2:     .word 61, 63, 47, 63, 48, 59
+CarFlameY:      .word 80, 81, 81, 83, 81, 80
 CarSlotVram:    .word VRAMW_OBJ, VRAMW_OBJ + CAR_SLOT_P2*16
 RowTimes384:
 .repeat 12, I

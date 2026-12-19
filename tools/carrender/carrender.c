@@ -103,7 +103,10 @@ typedef struct {
     v2 plan[32]; int nplan;             /* (x, z) */
     v2 sect[32]; int nsect;             /* (x, y) */
     float axleR, axleF, wheelR, wheelRf, trackR, trackF, tyreW, tyreWf, archR;
+    float hingeX, rearZ, hubR;          /* door hinge |x|, tail z, chrome hub radius */
+    float exX[4]; int exN; float exY, exBore;   /* exhaust tips (|x|, mirrored) */
 } CarDef;
+#define NCARS 6
 
 /* '63 Corvette Sting Ray coupe: L 4.45, W 1.77, H 1.26 m, wheelbase 2.49 */
 static const v2 cvSide[] = {
@@ -135,7 +138,56 @@ static const v2 trSectHalf[] = {
     {0.97f, 0.84f}, {0.90f, 0.92f}, {0.70f, 0.98f}, {0.66f, 1.005f}, {0.56f, 1.09f},
     {0.42f, 1.13f}, {0.00f, 1.135f}};
 
-static CarDef DEF[2];
+/* Lamborghini Countach LP400S: L 4.14, W 2.00, H 1.07 m, wheelbase 2.45 */
+static const v2 ctSide[] = {
+    {-2.06f, 0.20f}, {-2.09f, 0.34f}, {-2.09f, 0.66f}, {-2.00f, 0.72f}, {-1.30f, 0.82f},
+    {-0.72f, 0.91f}, {-0.45f, 1.05f}, {0.05f, 1.07f}, {0.35f, 1.01f}, {1.15f, 0.80f},
+    {1.75f, 0.64f}, {2.06f, 0.50f}, {2.08f, 0.40f}, {2.00f, 0.22f}, {1.50f, 0.17f}, {-1.60f, 0.17f}};
+static const v2 ctPlanHalf[] = {
+    {0.00f, -2.09f}, {0.86f, -2.07f}, {0.99f, -1.72f}, {1.00f, -1.20f}, {0.95f, -0.50f},
+    {0.92f, 0.50f}, {0.95f, 1.30f}, {0.85f, 1.85f}, {0.55f, 2.07f}, {0.00f, 2.08f}};
+static const v2 ctSectHalf[] = {
+    {0.00f, 0.16f}, {0.84f, 0.17f}, {0.97f, 0.26f}, {1.00f, 0.45f}, {0.99f, 0.62f},
+    {0.93f, 0.73f}, {0.76f, 0.80f}, {0.66f, 0.88f}, {0.56f, 1.02f}, {0.42f, 1.07f}, {0.00f, 1.075f}};
+
+/* '69 Dodge Charger: L 5.28, W 1.95, H 1.35 m, wheelbase 2.97 */
+static const v2 chSide[] = {
+    {-2.62f, 0.24f}, {-2.66f, 0.38f}, {-2.66f, 0.86f}, {-2.42f, 0.91f}, {-1.95f, 0.93f},
+    {-1.70f, 1.00f}, {-1.00f, 1.33f}, {0.10f, 1.35f}, {0.55f, 1.18f}, {1.10f, 0.99f},
+    {2.00f, 0.95f}, {2.60f, 0.92f}, {2.66f, 0.56f}, {2.60f, 0.24f}, {2.00f, 0.20f}, {-2.20f, 0.20f}};
+static const v2 chPlanHalf[] = {
+    {0.00f, -2.66f}, {0.88f, -2.65f}, {0.96f, -2.45f}, {0.975f, -1.80f}, {0.975f, 0.00f},
+    {0.97f, 1.90f}, {0.94f, 2.50f}, {0.80f, 2.66f}, {0.00f, 2.67f}};
+static const v2 chSectHalf[] = {
+    {0.00f, 0.18f}, {0.86f, 0.19f}, {0.95f, 0.30f}, {0.975f, 0.55f}, {0.97f, 0.85f},
+    {0.92f, 0.93f}, {0.72f, 0.96f}, {0.67f, 1.18f}, {0.58f, 1.33f}, {0.00f, 1.35f}};
+
+/* DeLorean DMC-12: L 4.27, W 1.99, H 1.14 m, wheelbase 2.41 */
+static const v2 dlSide[] = {
+    {-2.12f, 0.22f}, {-2.14f, 0.34f}, {-2.14f, 0.78f}, {-1.95f, 0.83f}, {-1.30f, 0.87f},
+    {-0.45f, 1.12f}, {0.20f, 1.14f}, {0.55f, 1.08f}, {1.15f, 0.84f}, {1.90f, 0.72f},
+    {2.13f, 0.62f}, {2.14f, 0.45f}, {2.05f, 0.24f}, {1.50f, 0.18f}, {-1.70f, 0.18f}};
+static const v2 dlPlanHalf[] = {
+    {0.00f, -2.14f}, {0.86f, -2.13f}, {0.99f, -1.90f}, {0.995f, -1.20f}, {0.985f, 0.00f},
+    {0.97f, 1.20f}, {0.92f, 1.85f}, {0.75f, 2.13f}, {0.00f, 2.14f}};
+static const v2 dlSectHalf[] = {
+    {0.00f, 0.17f}, {0.88f, 0.18f}, {0.97f, 0.28f}, {0.995f, 0.50f}, {0.99f, 0.78f},
+    {0.96f, 0.84f}, {0.70f, 0.88f}, {0.62f, 1.00f}, {0.55f, 1.12f}, {0.00f, 1.14f}};
+
+/* Porsche 930 Turbo: L 4.29, W 1.78, H 1.31 m, wheelbase 2.27 */
+static const v2 p9Side[] = {
+    {-2.12f, 0.28f}, {-2.16f, 0.44f}, {-2.15f, 0.72f}, {-2.05f, 0.80f}, {-1.60f, 0.88f},
+    {-1.05f, 1.12f}, {-0.55f, 1.28f}, {-0.10f, 1.31f}, {0.35f, 1.26f}, {0.75f, 1.02f},
+    {1.20f, 0.86f}, {1.80f, 0.78f}, {2.12f, 0.62f}, {2.15f, 0.45f}, {2.08f, 0.26f},
+    {1.50f, 0.22f}, {-1.70f, 0.22f}};
+static const v2 p9PlanHalf[] = {
+    {0.00f, -2.15f}, {0.70f, -2.14f}, {0.86f, -1.95f}, {0.89f, -1.45f}, {0.86f, -0.90f},
+    {0.80f, -0.40f}, {0.81f, 0.50f}, {0.84f, 1.20f}, {0.80f, 1.75f}, {0.62f, 2.10f}, {0.00f, 2.15f}};
+static const v2 p9SectHalf[] = {
+    {0.00f, 0.20f}, {0.78f, 0.21f}, {0.87f, 0.32f}, {0.89f, 0.52f}, {0.87f, 0.70f},
+    {0.78f, 0.82f}, {0.65f, 0.86f}, {0.58f, 0.98f}, {0.52f, 1.18f}, {0.40f, 1.29f}, {0.00f, 1.31f}};
+
+static CarDef DEF[NCARS];
 
 static void initCars(void) {
     CarDef *c = &DEF[0];
@@ -150,6 +202,42 @@ static void initCars(void) {
     c->nsect = mirror(trSectHalf, sizeof trSectHalf / sizeof trSectHalf[0], c->sect);
     c->axleR = -1.30f; c->axleF = 1.25f; c->wheelR = 0.325f; c->wheelRf = 0.31f;
     c->trackR = 0.83f; c->trackF = 0.76f; c->tyreW = 0.135f; c->tyreWf = 0.115f; c->archR = 0.37f;
+#define OUTL(c, sd, pl, se) do { c->side = sd; c->nside = sizeof sd / sizeof sd[0]; \
+        c->nplan = mirror(pl, sizeof pl / sizeof pl[0], c->plan); \
+        c->nsect = mirror(se, sizeof se / sizeof se[0], c->sect); } while (0)
+    c = &DEF[2]; OUTL(c, ctSide, ctPlanHalf, ctSectHalf);
+    c->axleR = -1.20f; c->axleF = 1.25f; c->wheelR = 0.33f; c->wheelRf = 0.30f;
+    c->trackR = 0.80f; c->trackF = 0.75f; c->tyreW = 0.17f; c->tyreWf = 0.12f; c->archR = 0.38f;
+    c = &DEF[3]; OUTL(c, chSide, chPlanHalf, chSectHalf);
+    c->axleR = -1.45f; c->axleF = 1.52f; c->wheelR = 0.35f; c->wheelRf = 0.35f;
+    c->trackR = 0.76f; c->trackF = 0.77f; c->tyreW = 0.13f; c->tyreWf = 0.12f; c->archR = 0.40f;
+    c = &DEF[4]; OUTL(c, dlSide, dlPlanHalf, dlSectHalf);
+    c->axleR = -1.18f; c->axleF = 1.23f; c->wheelR = 0.33f; c->wheelRf = 0.31f;
+    c->trackR = 0.80f; c->trackF = 0.79f; c->tyreW = 0.14f; c->tyreWf = 0.115f; c->archR = 0.37f;
+    c = &DEF[5]; OUTL(c, p9Side, p9PlanHalf, p9SectHalf);
+    c->axleR = -1.12f; c->axleF = 1.15f; c->wheelR = 0.32f; c->wheelRf = 0.31f;
+    c->trackR = 0.74f; c->trackF = 0.70f; c->tyreW = 0.15f; c->tyreWf = 0.11f; c->archR = 0.37f;
+    /* hinge, tail, hubs, exhausts */
+    float hx[NCARS] = {0.84f, 0.96f, 0.93f, 0.96f, 0.98f, 0.81f};
+    float rz[NCARS] = {-2.235f, -2.255f, -2.09f, -2.66f, -2.14f, -2.16f};
+    float hub[NCARS] = {0.19f, 0.21f, 0.21f, 0.20f, 0.20f, 0.20f};
+    float ex[NCARS][4] = {{0.50f}, {0.48f, 0.60f}, {0.10f, 0.22f}, {0.55f}, {0.18f}, {0.45f}};
+    int exn[NCARS] = {1, 2, 2, 1, 1, 1};
+    float exy[NCARS] = {0.27f, 0.24f, 0.22f, 0.24f, 0.22f, 0.25f};
+    float exb[NCARS] = {0.025f, 0.021f, 0.022f, 0.026f, 0.022f, 0.026f};
+    for (int i = 0; i < NCARS; i++) {
+        DEF[i].hingeX = hx[i]; DEF[i].rearZ = rz[i]; DEF[i].hubR = hub[i];
+        for (int k = 0; k < 4; k++) DEF[i].exX[k] = ex[i][k];
+        DEF[i].exN = exn[i]; DEF[i].exY = exy[i]; DEF[i].exBore = exb[i];
+    }
+}
+
+/* exhaust tips for any car (chrome cylinders along z through the tail) */
+static float exhausts(const CarDef *c, v3 q) {
+    float d = 1e9f;
+    for (int k = 0; k < c->exN; k++)
+        d = minf(d, sdCylZ(sub(q, V(c->exX[k], c->exY, c->rearZ + 0.08f)), 0.036f, 0.13f));
+    return d;
 }
 
 static float bodySdf(const CarDef *c, v3 p) {
@@ -171,7 +259,7 @@ static float tyres(const CarDef *c, v3 p) {
                 sdCylX(sub(q, V(c->trackF, c->wheelRf, c->axleF)), c->wheelRf, c->tyreWf, 0.045f));
 }
 
-static float rearZ[2] = {-2.235f, -2.255f};
+
 
 static float corvette(v3 p, int *mat) {
     const CarDef *c = &DEF[0];
@@ -225,6 +313,69 @@ static float testarossa(v3 p, int *mat) {
     return d;
 }
 
+static float countach(v3 p, int *mat) {
+    const CarDef *c = &DEF[2];
+    v3 q = V(fabsf(p.x), p.y, p.z);
+    float d = bodySdf(c, p);
+    /* engine-cover hump and the V-wing on struts */
+    d = smin(d, sdRoundBox(sub(p, V(0, 0.84f, -1.25f)), V(0.48f, 0.05f, 0.55f), 0.04f), 0.05f);
+    float wing = sdRoundBox(sub(p, V(0, 1.07f, -1.78f)), V(0.84f, 0.022f, 0.17f), 0.015f);
+    wing = minf(wing, sdRoundBox(sub(q, V(0.52f, 0.95f, -1.76f)), V(0.03f, 0.12f, 0.06f), 0.01f));
+    d = minf(d, wing);
+    *mat = M_BODY;
+    float ex = exhausts(c, q);
+    if (ex < d) { d = ex; *mat = M_CHROME; }
+    float t = tyres(c, p);
+    if (t < d) { d = t; *mat = M_TIRE; }
+    return d;
+}
+
+static float charger(v3 p, int *mat) {
+    const CarDef *c = &DEF[3];
+    v3 q = V(fabsf(p.x), p.y, p.z);
+    float d = bodySdf(c, p);
+    /* tunnelled rear window between the sail panels */
+    d = smax(d, -sdRoundBox(sub(p, V(0, 1.25f, -1.85f)), V(0.50f, 0.32f, 0.86f), 0.03f), 0.03f);
+    /* ducktail lip */
+    d = smin(d, sdRoundBox(sub(p, V(0, 0.92f, -2.58f)), V(0.88f, 0.02f, 0.08f), 0.01f), 0.03f);
+    *mat = M_BODY;
+    float bump = sdCapsuleX(sub(q, V(0, 0.47f, -2.70f)), 0.0f, 0.90f, 0.035f);
+    if (bump < d) { d = bump; *mat = M_CHROME; }
+    float ex = exhausts(c, q);
+    if (ex < d) { d = ex; *mat = M_CHROME; }
+    float t = tyres(c, p);
+    if (t < d) { d = t; *mat = M_TIRE; }
+    return d;
+}
+
+static float delorean(v3 p, int *mat) {
+    const CarDef *c = &DEF[4];
+    v3 q = V(fabsf(p.x), p.y, p.z);
+    float d = bodySdf(c, p);
+    *mat = M_BODY;
+    float ex = exhausts(c, q);
+    if (ex < d) { d = ex; *mat = M_CHROME; }
+    float t = tyres(c, p);
+    if (t < d) { d = t; *mat = M_TIRE; }
+    return d;
+}
+
+static float porsche(v3 p, int *mat) {
+    const CarDef *c = &DEF[5];
+    v3 q = V(fabsf(p.x), p.y, p.z);
+    float d = bodySdf(c, p);
+    /* whale-tail spoiler on the engine lid */
+    float tail = sdRoundBox(sub(p, V(0, 0.95f, -1.78f)), V(0.68f, 0.035f, 0.22f), 0.02f);
+    tail = smin(tail, sdRoundBox(sub(p, V(0, 0.88f, -1.70f)), V(0.45f, 0.05f, 0.18f), 0.03f), 0.04f);
+    d = smin(d, tail, 0.03f);
+    *mat = M_BODY;
+    float ex = exhausts(c, q);
+    if (ex < d) { d = ex; *mat = M_CHROME; }
+    float t = tyres(c, p);
+    if (t < d) { d = t; *mat = M_TIRE; }
+    return d;
+}
+
 /* car-space point -> distance; transform: yaw about y, roll about z through PIVOT */
 static v3 toCar(v3 w) {
     v3 p = sub(w, PIVOT);
@@ -243,7 +394,7 @@ static v3 dirToCar(v3 n) {
 
 /* open door, hinged at its front edge on the car's right side */
 static float doorSdf(v3 p, int *mat) {
-    float hx = CAR ? 0.96f : 0.84f, hz = 0.25f, L = 1.05f;
+    float hx = DEF[CAR].hingeX, hz = 0.25f, L = 1.05f;
     float a = DOOR * (float)M_PI / 180.0f;
     v3 l = sub(p, V(hx, 0, hz));
     /* rotate into door space: u along door (backward when closed), w outward */
@@ -257,7 +408,14 @@ static float doorSdf(v3 p, int *mat) {
 static float map(v3 w, int *mat) {
     v3 p = toCar(w);
     if (DOOR >= 0) return doorSdf(p, mat);
-    return CAR ? testarossa(p, mat) : corvette(p, mat);
+    switch (CAR) {
+    case 0: return corvette(p, mat);
+    case 1: return testarossa(p, mat);
+    case 2: return countach(p, mat);
+    case 3: return charger(p, mat);
+    case 4: return delorean(p, mat);
+    default: return porsche(p, mat);
+    }
 }
 
 static v3 normalAt(v3 p) {
@@ -269,6 +427,72 @@ static v3 normalAt(v3 p) {
 }
 
 /* ------------------------------------------------------------------ decals */
+static int decalMore(v3 p, v3 q, v3 n, int rear) {
+    float y = p.y;
+    switch (CAR) {
+    case 2: /* Countach */
+        if (p.y > 1.04f && p.z < -1.55f && p.z > -2.0f) return n.y > 0.5f ? M_BODY : M_TRIM;   /* wing */
+        if (n.z < -0.5f && y > 0.88f && p.z > -0.8f && q.x < 0.46f) return M_GLASS;            /* rear glass */
+        if (fabsf(n.x) > 0.5f && y > 0.86f && p.z > -0.6f && p.z < 0.9f) return M_GLASS;
+        if (n.y > 0.6f && q.x < 0.42f && p.z > -1.75f && p.z < -0.75f &&
+            fmodf(-p.z * 12.0f, 1.0f) < 0.5f) return M_TRIM;                                    /* deck slats */
+        if (rear) {
+            if (y > 0.40f && y < 0.62f) {
+                if (q.x < 0.55f) return fmodf((y - 0.40f) * 30.0f, 1.0f) < 0.5f ? M_TRIM : M_TRIM2;  /* grille */
+                if (q.x < 0.62f) return M_PLATE;                                                 /* reverse */
+                if (q.x < 0.95f) return y > 0.53f ? M_LIGHT : (q.x > 0.80f ? M_LIGHT : M_PLATE);
+            }
+            if (q.x < 0.18f && y > 0.26f && y < 0.36f) return M_PLATE;
+            if (y < 0.36f) return M_TRIM;
+            if (y > 0.64f && y < 0.66f && q.x < 0.12f) return M_ACCENT;                         /* badge */
+        }
+        return M_BODY;
+    case 3: /* '69 Charger */
+        if (n.z < -0.6f && y > 0.95f && y < 1.30f && p.z > -1.05f && p.z < -0.85f && q.x < 0.46f) return M_GLASS;
+        if (fabsf(n.x) > 0.5f && y > 1.0f && p.z > -0.9f && p.z < 0.5f) return M_GLASS;
+        if (n.y > 0.3f && p.z > -2.40f && p.z < -2.22f && y > 0.85f) return M_ACCENT;          /* bumblebee stripe */
+        if (fabsf(n.x) > 0.6f && p.z > -2.40f && p.z < -2.22f && y > 0.55f) return M_ACCENT;
+        if (rear) {
+            if (y > 0.56f && y < 0.82f && q.x < 0.90f) {
+                if (y < 0.585f || y > 0.795f || q.x > 0.875f) return M_CHROME;                  /* bezel */
+                if (q.x < 0.22f && y > 0.64f && y < 0.74f) return fmodf(p.x * 40.0f + 9.0f, 1.0f) < 0.5f ? M_CHROME : M_TRIM;  /* CHARGER */
+                if (fmodf(q.x * 9.0f, 1.0f) < 0.06f) return M_TRIM;                              /* lamp dividers */
+                return M_LIGHT;
+            }
+            if (q.x < 0.18f && y > 0.28f && y < 0.40f) return M_PLATE;
+        }
+        return M_BODY;
+    case 4: /* DeLorean */
+        if (n.y > 0.25f && n.z < -0.25f && y > 0.88f && p.z > -1.30f && p.z < -0.42f && q.x < 0.58f)
+            return fmodf((y - 0.88f) * 40.0f, 1.0f) < 0.55f ? M_TRIM : M_GLASS;                  /* louvres */
+        if (fabsf(n.x) > 0.5f && y > 0.90f && p.z > -0.4f && p.z < 0.6f) return M_GLASS;
+        if (fabsf(n.x) > 0.8f && fabsf(y - 0.60f) < 0.012f) return M_TRIM;                       /* side groove */
+        if (rear) {
+            if (y > 0.50f && y < 0.72f) {
+                if (q.x > 0.56f && q.x < 0.95f) return q.x < 0.64f ? M_PLATE : M_LIGHT;
+                return fmodf((y - 0.50f) * 36.0f, 1.0f) < 0.5f ? M_TRIM : M_TRIM2;               /* ribbed panel */
+            }
+            if (y > 0.745f && y < 0.772f && q.x < 0.14f && fmodf(p.x * 45.0f + 9.0f, 1.0f) < 0.55f) return M_CHROME;  /* DMC */
+            if (y > 0.27f && y < 0.45f) return (q.x < 0.18f && y > 0.30f && y < 0.41f) ? M_PLATE : M_TRIM;
+        }
+        return M_BODY;
+    default: /* Porsche 930 */
+        if (p.y > 0.92f && p.z < -1.55f && p.z > -2.02f && fabsf(n.y) < 0.4f && n.z < -0.3f) return M_TRIM;  /* whale-tail rubber */
+        if (n.y > 0.2f && n.z < -0.2f && y > 0.98f && p.z > -1.15f && p.z < -0.45f && q.x < 0.48f) return M_GLASS;
+        if (fabsf(n.x) > 0.5f && y > 0.95f && p.z > -0.7f && p.z < 0.7f) return M_GLASS;
+        if (rear) {
+            if (y > 0.57f && y < 0.68f && q.x < 0.84f) {
+                if (q.x > 0.62f) return y > 0.62f ? M_LIGHT : M_PLATE;
+                if (q.x < 0.20f && y > 0.60f && y < 0.65f && fmodf(p.x * 50.0f + 9.0f, 1.0f) < 0.5f) return M_CHROME;  /* PORSCHE */
+                return M_LIGHT;                                                                  /* reflector band */
+            }
+            if (y > 0.36f && y < 0.50f) return (q.x < 0.17f && y > 0.39f && y < 0.49f) ? M_PLATE : M_TRIM;
+        }
+        return M_BODY;
+    }
+}
+
+
 static int decal(v3 p, v3 n, int mat) {
     v3 q = V(fabsf(p.x), p.y, p.z);
     if (DOOR >= 0) {
@@ -281,20 +505,21 @@ static int decal(v3 p, v3 n, int mat) {
         int rear = p.z < 0;
         float cy = rear ? c->wheelR : c->wheelRf, cz = rear ? c->axleR : c->axleF;
         float r = sqrtf((p.y - cy) * (p.y - cy) + (p.z - cz) * (p.z - cz));
-        if (fabsf(n.x) > 0.7f && r < (CAR ? 0.21f : 0.19f)) return r < 0.06f ? M_TRIM2 : M_CHROME;
+        if (fabsf(n.x) > 0.7f && r < c->hubR) return r < 0.06f ? M_TRIM2 : M_CHROME;
         if (fabsf(n.x) < 0.6f && fmodf(p.y * 34.0f + 10.0f, 1.0f) < 0.38f) return M_TRIM;   /* tread blocks */
         return M_TIRE;
     }
     if (mat == M_CHROME) {
-        if (n.z < -0.8f && p.z < -2.24f) {                  /* exhaust bore */
-            float bx = CAR ? (q.x < 0.54f ? 0.48f : 0.60f) : 0.50f, by = CAR ? 0.24f : 0.27f;
-            if (sqrtf((q.x - bx) * (q.x - bx) + (p.y - by) * (p.y - by)) < (CAR ? 0.021f : 0.025f))
-                return M_TRIM;
+        if (n.z < -0.8f && p.z < c->rearZ - 0.01f) {        /* exhaust bore */
+            for (int k = 0; k < c->exN; k++) {
+                float bx = c->exX[k], by = c->exY;
+                if (sqrtf((q.x - bx) * (q.x - bx) + (p.y - by) * (p.y - by)) < c->exBore) return M_TRIM;
+            }
         }
         return M_CHROME;
     }
     if (mat != M_BODY) return mat;
-    int rear = n.z < -0.72f && p.z < rearZ[CAR] + 0.12f;
+    int rear = n.z < -0.72f && p.z < c->rearZ + 0.12f;
     if (p.y < 0.215f) return M_TRIM;                         /* sills / underbody */
     if (!CAR) {
         /* split rear window on the fastback, chrome surrounds */
@@ -331,6 +556,7 @@ static int decal(v3 p, v3 n, int mat) {
         }
         return M_BODY;
     }
+    if (CAR >= 2) return decalMore(p, q, n, rear);
     /* Testarossa */
     if (n.z < -0.6f && p.y > 0.95f && p.z > -0.70f && p.z < -0.45f && q.x < 0.44f) return M_GLASS;
     if (fabsf(n.x) > 0.5f && p.y > 0.93f && p.z > -0.55f && p.z < 0.85f && q.x < 0.80f) return M_GLASS;
@@ -425,10 +651,14 @@ int main(int argc, char **argv) {
     const char *out = argv[7];
     int W = argc > 8 ? atoi(argv[8]) : 96;               /* canvas width (wider for yawed frames) */
     int frontPivot = argc > 9 ? atoi(argv[9]) : 0;       /* yaw about the front axle (handbrake) */
-    const int H = 96, SS = 4;
-    const float S = 42.0f;                                   /* pixels per metre */
+    float Sarg = argc > 10 ? atof(argv[10]) : 42.0f;     /* pixels per metre */
+    int H = argc > 11 ? atoi(argv[11]) : 96;
+    float pitchArg = argc > 12 ? atof(argv[12]) : -1;    /* camera tilt override (deg) */
+    float yArg = argc > 13 ? atof(argv[13]) : -1;        /* screen y of the anchor */
+    const int SS = 4;
+    const float S = Sarg;
     /* camera looks slightly down; airborne spin frames are shot straight on so they fit */
-    const float pitch = (lifted ? 0.0f : 8.0f) * (float)M_PI / 180.0f;
+    const float pitch = (pitchArg >= 0 ? pitchArg : (lifted ? 0.0f : 8.0f)) * (float)M_PI / 180.0f;
     v3 dir = V(0, -sinf(pitch), cosf(pitch));
     v3 up = V(0, cosf(pitch), sinf(pitch));
     LIGHT_DIR = norm(V(-0.45f, 0.78f, -0.45f));              /* upper left, behind the camera */
@@ -439,7 +669,8 @@ int main(int argc, char **argv) {
     if (lifted) { vAnchor = dot(PIVOT, up); yAnchor = 48; }
     else { vAnchor = dot(V(0, 0, -1.25f), up); yAnchor = 87; }
     /* doors render with the hinge at x=2 so the open door fits a 32px sprite */
-    float xAnchor = DOOR >= 0 ? 2.0f - (CAR ? 0.96f : 0.84f) * S : W * 0.5f;
+    if (yArg >= 0) yAnchor = yArg;
+    float xAnchor = DOOR >= 0 ? 2.0f - DEF[CAR].hingeX * S : W * 0.5f;
 
     unsigned char *buf = calloc(W * H, 3);
     for (int py = 0; py < H; py++)

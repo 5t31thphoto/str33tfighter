@@ -42,7 +42,17 @@ POST_ZMIN       = 260
 SUN_X           = 176
 MOON_X          = 72
 
-; Car sprite frames (contract with tools/make_placeholder_art.py)
+; Menu screens (tools/make_screens.py)
+SEL_GRID_X      = 24                    ; first portrait (tile aligned), 64x48
+SEL_GRID_Y      = 64
+SEL_CELL_W      = 72
+SEL_CELL_H      = 64
+TITLE_TEXT_ROW  = 24
+SEL_TEXT_ROW    = 24
+VS_TEXT_ROW     = 19
+VS_FRAMES       = 160
+
+; Car sprite frames (contract with tools/render_cars.py)
 FR_IDLE         = 0
 FR_BRAKE        = 1
 FR_HIT          = 2
@@ -64,8 +74,15 @@ UPL_STARS_OFF   = 6
 UPL_HUD         = 8
 UPL_CAR         = 10
 
-; Game states (word values, used as jump table offsets)
-GS_TITLE        = 0
+; Scenes (word values, jump table offsets)
+SC_TITLE        = 0
+SC_SELECT       = 2
+SC_VS           = 4
+SC_FIGHT        = 6
+SC_NONE         = $FFFF
+
+; Game states within the fight scene (word values, used as jump table offsets)
+GS_TITLE        = 0                     ; unused
 GS_INTRO        = 2
 GS_FIGHT        = 4
 GS_KO           = 6
@@ -98,6 +115,7 @@ K_AIR           = 2                     ; ground-started airborne attack (LiftTa
 K_BLAST         = 4
 K_NITRO         = 6
 K_THROW         = 8
+K_TELE          = 10                    ; vanish, reappear behind, then a melee hit
 
 AIRBORNE_LIFT   = 16                    ; lift above which ground hits whiff
 PROJ_SPEED      = 5

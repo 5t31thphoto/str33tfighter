@@ -238,21 +238,22 @@ for name, img in misc_imgs.items():
 
 CAR_SLOT = [0, 256]
 CAR_FRAMES = 13
-car_pals = []
+CAR_NAMES = ['stingray', 'testarossa', 'countach', 'charger', 'delorean', 'porsche930']
+CAR_TITLES = ['63 STINGRAY', 'TESTAROSSA', 'COUNTACH', '69 CHARGER', 'DELOREAN', '930 TURBO']
+NCARS = len(CAR_NAMES)
 car_meta = {'row': [], 'mask': []}
 car_frame_blobs = []
-for p, name in enumerate(('p1', 'p2')):
-    pal = None
+door_bytes = bytearray()             # per car: 2 doors x 4 rows x 4 tiles
+for c, name in enumerate(CAR_NAMES):
     for d in range(2):
-        img, pal_d = load_indexed(f'{ASSETS}/cars/{name}/door_{d}.png')
-        place(img, *SLOTS[f'{name}door{d}'])
+        img, _ = load_indexed(f'{ASSETS}/cars/{name}/door_{d}.png')
+        img = np.pad(img, ((0, 32 - img.shape[0]), (0, 32 - img.shape[1])))
+        for ty in range(4):
+            for tx in range(4):
+                door_bytes += encode_tile(img[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8], 4)
     for f in range(CAR_FRAMES):
-        img, pal_f = load_indexed(f'{ASSETS}/cars/{name}/frame_{f:02d}.png')
+        img, _ = load_indexed(f'{ASSETS}/cars/{name}/frame_{f:02d}.png')
         assert img.shape == (96, 96), f'{name} frame {f} must be 96x96'
-        pal = pal or pal_f
-        if f == 0:
-            r0, c0 = divmod(CAR_SLOT[p], 16)
-            place(img, r0, c0)
         mask = 0
         first = 3
         for cr in range(3):
@@ -264,8 +265,18 @@ for p, name in enumerate(('p1', 'p2')):
         car_meta['mask'].append(mask)
         data = b''.join(encode_tile(img[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8], 4)
                         for ty in range(12) for tx in range(12))
-        car_frame_blobs.append((f'Car{p}F{f}', f'car_{name}_{f:02d}.bin', data))
-    car_pals.append(pal)
+        car_frame_blobs.append((f'Car{c}F{f}', f'car_{name}_{f:02d}.bin', data))
+
+# car palettes: main + alt per car, parsed from assets/cars/palettes.txt
+car_pal_lines = {}
+for line in open(f'{ASSETS}/cars/palettes.txt'):
+    parts = line.split()
+    if parts:
+        car_pal_lines[parts[0]] = [hexrgb(h) for h in parts[1:17]]
+car_pals = []                        # index = car*2 + alt
+for name in CAR_NAMES:
+    car_pals.append(car_pal_lines[name])
+    car_pals.append(car_pal_lines[name + '_alt'])
 
 obj_bytes = bytearray()
 for ty in range(32):
@@ -278,9 +289,24 @@ const('CAR_SLOT_P2', CAR_SLOT[1])
 const('TILE_SUN', tile_no(*SLOTS['sun']))
 const('TILE_MOON', tile_no(*SLOTS['moon']))
 const('TILE_DOOR_P1', tile_no(*SLOTS['p1door0']))
-const('TILE_DOOR_P1_OPEN', tile_no(*SLOTS['p1door1']))
 const('TILE_DOOR_P2', tile_no(*SLOTS['p2door0']))
-const('TILE_DOOR_P2_OPEN', tile_no(*SLOTS['p2door1']))
+const('NCARS', NCARS)
+blob('DoorTiles', 'door_tiles.bin', bytes(door_bytes))
+# door slots in OBJ VRAM (word addresses of each 4-tile row), per player: door0 rows, door1 rows
+door_rows = []
+for p in (1, 2):
+    for d in range(2):
+        r0, c0 = SLOTS[f'p{p}door{d}']
+        for ty in range(4):
+            door_rows.append(0x6000 + ((r0 + ty) * 16 + c0) * 16)
+table('DoorRowVram', '.word', door_rows, 8)
+# car names for BG3 (left aligned, 12 tiles each) and their lengths
+names = []
+for t in CAR_TITLES:
+    row = [(FONT_BASE + FONT_CHARS.index(ch)) | ATTR_TEXT if ch != ' ' else 0 for ch in t]
+    names += row + [0] * (12 - len(row))
+table('CarNameTiles', '.word', names, 12)
+table('CarNameLen', '.word', [len(t) for t in CAR_TITLES])
 const('TILE_SHADOW_END', tile_no(*SLOTS['shadow_end']))
 const('TILE_SHADOW_MID', tile_no(*SLOTS['shadow_mid']))
 const('TILE_SPARK', tile_no(*SLOTS['spark_0']))
@@ -369,10 +395,6 @@ for k in range(KF):
         cg[48 + i] = bgr555(shade(hexrgb(c), tint, night))
     for i in range(1, 16):
         cg[64 + i] = bgr555(shade(mtn_pal[i], tint, night, MTN_GLOW.get(i)))
-    for p in range(2):
-        for i in range(1, 16):
-            g = CAR_GLOW.get(i)
-            cg[128 + p * 16 + i] = bgr555(shade(car_pals[p][i], tint, night, g))
     for i in range(1, 16):
         col = misc_pal[i] if i in MISC_EMISSIVE else shade(misc_pal[i], tint, night)
         cg[160 + i] = bgr555(col)
@@ -389,6 +411,16 @@ for k in range(KF):
     sky_all += b'\x00'
     stars_on.append(1 if night >= 0.6 else 0)
 blob('CgramKeys', 'cgram_keys.bin', bytes(cgram_all))
+# per-car tinted palettes: ((car*2 + alt) * 64 + k) * 32 bytes
+car_kf = bytearray()
+for pal in car_pals:
+    for k in range(KF):
+        zen, hor, tint, night = anchor_at(k)
+        car_kf += b'\0\0'
+        for i in range(1, 16):
+            v = bgr555(shade(pal[i], tint, night, CAR_GLOW.get(i)))
+            car_kf += bytes((v & 0xff, v >> 8))
+blob('CarKf', 'car_kf.bin', bytes(car_kf))
 blob('SkyTables', 'sky_tables.bin', bytes(sky_all))
 const('SKY_TABLE_SIZE', SKY_TABLE_SIZE)
 table('KfStars', '.byte', stars_on)
@@ -471,6 +503,18 @@ table('CurveLength', '.word', [n for _, n in CURVES])
 const('CURVE_COUNT', len(CURVES))
 
 # =============================================================================
+# Title / select / VS screens (tools/make_screens.py output, committed)
+# =============================================================================
+SCR = f'{ASSETS}/screens'
+for label, fn in (('TitleTiles', 'title_tiles.bin'), ('TitleMap', 'title_map.bin'), ('TitlePal', 'title_pal.bin'),
+                  ('SelectTiles', 'select_tiles.bin'), ('SelectMap', 'select_map.bin'), ('SelectPal', 'select_pal.bin'),
+                  ('MenuObj', 'menu_obj.bin')):
+    blob(label, fn, open(f'{SCR}/{fn}', 'rb').read())
+vs_all = open(f'{SCR}/vs_maps.bin', 'rb').read()
+for a in range(NCARS):
+    blob(f'VsMaps{a}', f'vs_maps_{a}.bin', vs_all[a * NCARS * 2048:(a + 1) * NCARS * 2048])
+
+# =============================================================================
 # Bank packing for big blobs (each blob must not cross a 32 KB LoROM bank)
 # =============================================================================
 blob('LightTables', 'light_tables.bin', bytes(light_all))
@@ -500,11 +544,13 @@ for b in range(FIRST_BANK, LAST_BANK + 1):
 with open(os.path.join(OUT, 'banks.inc'), 'w') as f:
     f.write('\n'.join(lines) + '\n')
 
-# car frame pointer tables (index = player*CAR_FRAMES + frame)
+# car frame pointer tables (index = car*CAR_FRAMES + frame)
 inc.append('.segment "RODATA"')
 labels = [l for l, _, _ in car_frame_blobs]
 table('CarFrameAddr', '.word', [f'.loword({l})' for l in labels], 8)
 table('CarFrameBank', '.byte', [f'^{l}' for l in labels], 8)
+table('VsMapAddr', '.word', [f'.loword(VsMaps{a})' for a in range(NCARS)], 8)
+table('VsMapBank', '.word', [f'^VsMaps{a}' for a in range(NCARS)], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)
 table('CgramPtr', '.word', [f'.loword(CgramKeys + {k * 512})' for k in range(KF)], 8)
 table('LightPtr', '.word', [f'.loword(LightTables + {k * LIGHT_TABLE_SIZE})' for k in range(LIGHT_LEVELS)], 8)

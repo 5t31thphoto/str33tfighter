@@ -177,12 +177,84 @@ spark_x:        .res 2
 spark_y:        .res 2
 spark_t:        .res 2
 
+scene:          .res 2          ; SC_* (jump table offset)
+scene_req:      .res 2          ; SC_NONE or the scene to enter next frame
+menu_timer:     .res 2
+sel_cur:        .res 4          ; car under each player's cursor (0..5)
+sel_lock:       .res 4          ; 1 = choice locked in
+txt_v11:        .res 2          ; VRAM word address of the txt_row11 / txt_row13 rows
+txt_v13:        .res 2
+p_car:          .res 4          ; chosen car per player
+p_cari:         .res 4          ; car * 2 (word table index)
+p_carbase:      .res 4          ; car * CAR_FRAMES (frame blob index base)
+p_alt:          .res 4          ; 1 = alternate paint (mirror match)
+p_palsrc:       .res 4          ; .loword of this car's tinted palette set in CarKf
+p_hide:         .res 4          ; 88 MPH flicker this frame
+car_dx:         .res 2          ; DrawCar per-car scratch
+car_dy:         .res 2
+car_fx1:        .res 2
+car_fx2:        .res 2
+car_fy:         .res 2
+
 ;-------------------------------------------------------------------------------
 .segment "CODE"
 
+;-------------------------------------------------------------------------------
+; Boot: start the sound driver, then hand over to the scene loop.
+; Scenes: title -> car select -> VS -> fight -> (match over) car select ...
+; Every Enter* routine force-blanks the screen, loads its VRAM/CGRAM, sets up
+; the PPU and turns the display back on at the next vblank.
 Main:
         RW_assume a8i16
-        ; Screen is force-blanked by libSFX until SFX_inidisp is set.
+        ; ---- sound: upload the SPC700 driver + samples and start it
+        SMP_ready
+        SMP_exec $0200, AudioBin, sizeof_AudioBin, $0200
+
+        VRAM_memcpy VRAM_BG3_TILES, Bg3Tiles, Bg3Tiles_SIZE   ; font, shared by all scenes
+        RW a16
+        stz     sel_cur                 ; default cursors: Stingray vs Testarossa
+        lda     #1
+        sta     sel_cur+2
+        stz     frame_count
+        stz     sfx_req
+        stz     nmi_ready
+        lda     #SC_NONE
+        sta     scene_req
+        RW a8
+        VBL_set VBL
+        VBL_on
+        jsr     EnterTitle
+
+MainLoop:
+        RW_assume a8i16
+        ldx     scene_req
+        cpx     #SC_NONE
+        beq     @run
+        ldy     #SC_NONE
+        sty     scene_req
+        jsr     (EnterJump,x)
+@run:   jsr     ReadInput
+        ldx     scene
+        jsr     (UpdateJump,x)
+        jsr     SendSfx
+        lda     #1
+        sta     nmi_ready
+:       lda     nmi_ready               ; busy-wait: VBL clears the flag
+        bne     :-
+        ldx     scene
+        cpx     #SC_FIGHT
+        bne     MainLoop
+        jsr     FlipRoadBuffers
+        bra     MainLoop
+
+EnterJump:  .addr   EnterTitle, EnterSelect, EnterVs, EnterFight
+UpdateJump: .addr   TitleUpdate, SelectUpdate, VsUpdate, FightUpdate
+
+;-------------------------------------------------------------------------------
+; Fight scene
+EnterFight:
+        RW_assume a8i16
+        jsr     ScreenOff
 
         ; ---- static VRAM content
         VRAM_memcpy VRAM_BG1_TILES, RoadTiles, RoadTiles_SIZE
@@ -190,12 +262,9 @@ Main:
         VRAM_memcpy VRAM_BG2_TILES, MtnTiles,  MtnTiles_SIZE
         VRAM_memcpy VRAM_BG2_MAP,   MtnMap,    MtnMap_SIZE
         VRAM_memcpy VRAM_BG3_TILES, Bg3Tiles,  Bg3Tiles_SIZE
+        VRAM_memset VRAM_BG3_MAP, 2048, 0
         VRAM_memcpy VRAM_OBJ,       ObjVram,   ObjVram_SIZE
-        CGRAM_memcpy 0, CgramKeys, 512
-
-        ; ---- sound: upload the SPC700 driver + samples and start it
-        SMP_ready
-        SMP_exec $0200, AudioBin, sizeof_AudioBin, $0200
+        jsr     SetupCars               ; per-car indices, palettes, door tiles
 
         ; ---- PPU setup
         lda     #$09                    ; mode 1, BG3 priority tiles on top
@@ -240,6 +309,12 @@ Main:
         sta     TM
 
         ; ---- RAM state
+        RW a16
+        lda     #VRAMW_BG3_MAP + 11*32
+        sta     txt_v11
+        lda     #VRAMW_BG3_MAP + 13*32
+        sta     txt_v13
+        RW a8
         jsr     InitRoadBuffers
         jsr     InitWinBuffers
         jsr     WorldInit
@@ -250,6 +325,15 @@ Main:
         sta     sky_ptr
         lda     LightPtr
         sta     light_ptr
+        RW a8
+        jsr     WorldUpdate             ; pick the keyframe, then load its palettes now
+        jsr     UplCgram
+        RW a16
+        stz     cgram_dirty
+        ldx     #0                      ; both cars' idle frame into their slots
+        jsr     @car
+        ldx     #2
+        jsr     @car
         RW a8
         jsr     RoadBuild               ; fill both buffers once so HDMA
         jsr     FlipRoadBuffers         ; never reads garbage
@@ -268,30 +352,121 @@ Main:
 
         jsr     BuildOam
         OAM_memcpy shadow_oam
+        RW a16
+        lda     #UPL_NONE
+        sta     upl_kind
+        lda     #SC_FIGHT
+        sta     scene
+        RW a8
+        jmp     ScreenOn
 
-        VBL_set VBL
-        lda     #inidisp(ON, DISP_BRIGHTNESS_MAX)
-        sta     SFX_inidisp
-        VBL_on
+@car:   RW_assume a16i16
+        lda     #FR_IDLE
+        sta     car_vram,x
+        stx     upl_player
+        RW a8
+        jsr     UplCar
+        RW a16
+        rts
 
-MainLoop:
+FightUpdate:
         RW_assume a8i16
-        jsr     ReadInput
         jsr     GameUpdate
         jsr     WorldUpdate
         jsr     RoadBuild
         jsr     BuildBeams
         jsr     ScheduleUpload
         jsr     BuildOam
-        jsr     HudUpdate
+        jmp     HudUpdate
 
-        jsr     SendSfx
+; Per-player car setup from the select screen: indices, palette source,
+; mirror-match alt paint, and the car's door sprites into that player's slots.
+SetupCars:
+        RW_assume a8i16
+        RW a16
+        lda     sel_cur
+        sta     p_car
+        lda     sel_cur+2
+        sta     p_car+2
+        stz     p_alt
+        stz     p_alt+2
+        cmp     p_car
+        bne     :+
         lda     #1
-        sta     nmi_ready
-:       lda     nmi_ready               ; busy-wait: VBL clears the flag
-        bne     :-
-        jsr     FlipRoadBuffers
-        bra     MainLoop
+        sta     p_alt+2
+:       ldx     #0
+@pl:    lda     p_car,x
+        asl
+        sta     p_cari,x
+        lda     p_car,x                 ; * 13
+        sta     tmp0
+        asl
+        asl
+        sta     tmp1
+        asl
+        clc
+        adc     tmp1
+        adc     tmp0
+        sta     p_carbase,x
+        lda     p_car,x                 ; palette set (car*2 + alt) * 2048
+        asl
+        ora     p_alt,x
+        xba
+        asl
+        asl
+        asl
+        clc
+        adc     #.loword(CarKf)
+        sta     p_palsrc,x
+        inx
+        inx
+        cpx     #4
+        bne     @pl
+
+        stz     tmp2                    ; 16 door rows: 2 players x 2 doors x 4 rows
+@door:  lda     tmp2
+        and     #$0010
+        lsr
+        lsr
+        lsr
+        tax                             ; player 0 / 2
+        lda     p_car,x
+        xba
+        asl
+        asl                             ; car * 1024
+        sta     tmp0
+        lda     tmp2
+        and     #$000F                  ; (door*4 + row) * 2  ->  * 64 = * 128 per row
+        asl
+        asl
+        asl
+        asl
+        asl
+        asl
+        clc
+        adc     tmp0
+        clc
+        adc     #.loword(DoorTiles)
+        sta     A1T6L
+        ldx     tmp2
+        lda     DoorRowVram,x
+        tax
+        RW a8
+        lda     #^DoorTiles
+        sta     A1B6
+        ldy     #128
+        jsr     DmaVramPrepared
+        RW a16
+        lda     tmp2
+        clc
+        adc     #2
+        sta     tmp2
+        cmp     #32
+        bne     @door
+        RW a8
+        rts
+
+.include "src/scenes.s"
 
 ;-------------------------------------------------------------------------------
 ; Road buffer bookkeeping
@@ -543,6 +718,39 @@ UplCgram:
         stx     DAS6L
         lda     #%01000000
         sta     MDMAEN
+        ; car palettes for this keyframe -> OBJ palettes 0 / 1
+        RW a16
+        lda     kf_prev
+        asl
+        asl
+        asl
+        asl
+        asl
+        sta     tmp0
+        clc
+        adc     p_palsrc
+        sta     A1T6L
+        RW a8
+        lda     #^CarKf
+        sta     A1B6
+        lda     #128
+        sta     CGADD
+        ldx     #32
+        stx     DAS6L
+        lda     #%01000000
+        sta     MDMAEN
+        RW a16
+        lda     tmp0
+        clc
+        adc     p_palsrc+2
+        sta     A1T6L
+        RW a8
+        lda     #144
+        sta     CGADD
+        ldx     #32
+        stx     DAS6L
+        lda     #%01000000
+        sta     MDMAEN
         rts
 
 UplStarsOn:
@@ -569,10 +777,10 @@ UplHud:
         ldy     #VRAMW_BG3_MAP + 2*32
         jsr     DmaRamRow
         ldx     #.loword(txt_row11)
-        ldy     #VRAMW_BG3_MAP + 11*32
+        ldy     txt_v11
         jsr     DmaRamRow
         ldx     #.loword(txt_row13)
-        ldy     #VRAMW_BG3_MAP + 13*32
+        ldy     txt_v13
         jmp     DmaRamRow
 
 ; x = source (bank $00 WRAM), y = VRAM word address, 64 bytes
@@ -602,11 +810,9 @@ UplCar:
         RW a16
         ldx     upl_player
         lda     car_vram,x
-        cpx     #0
-        beq     :+
         clc
-        adc     #CAR_FRAMES             ; global frame index for player 2
-:       sta     tmp0                    ; g
+        adc     p_carbase,x             ; global frame index: car*13 + frame
+        sta     tmp0                    ; g
         asl
         tax
         lda     CarFrameAddr,x

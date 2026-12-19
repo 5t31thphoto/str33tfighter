@@ -48,6 +48,9 @@
   .col:nth-child(3) { border-top-color: var(--neon); }
   .col h2 { font: 12px "Press Start 2P", ui-monospace, monospace; margin-bottom: 14px; }
   .col div { font-size: 14px; color: var(--muted); margin: 7px 0; }
+  .roster { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
+  .card { background: var(--surface); border-radius: 8px; padding: 6px 20px 16px; }
+  .card div { font-size: 14px; color: var(--muted); margin: 7px 0; }
   .car { font-size: 12px; color: var(--text); margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 1px; }
   kbd {
     display: inline-block; min-width: 26px; text-align: center; margin-right: 8px;
@@ -59,7 +62,7 @@
   footer a { color: var(--text); }
   @media (max-width: 760px) {
     header { grid-template-columns: 1fr; gap: 28px; }
-    .gallery, .moves { grid-template-columns: 1fr; }
+    .gallery, .moves, .roster { grid-template-columns: 1fr; }
   }
 </style>
 </head>
@@ -76,9 +79,12 @@
   </header>
 
   <section class="gallery" aria-label="Screenshots">
-    <img class="shot" src="shots/title.png" width="256" height="224" alt="Title screen on the open road">
+    <img class="shot" src="shots/title.png" width="256" height="224" alt="Title screen with the chrome STR33T FIGHTER wordmark">
+    <img class="shot" src="shots/select.png" width="256" height="224" alt="Car select grid with six cars">
+    <img class="shot" src="shots/vs.png" width="256" height="224" alt="VS screen before a fight">
     <img class="shot" src="shots/day.png" width="256" height="224" alt="Nitro ram and an exhaust blast mid-combo in daylight">
-    <img class="shot" src="shots/night.png" width="256" height="224" alt="Headlights on the road at night while the Testarossa jumps">
+    <img class="shot" src="shots/night.png" width="256" height="224" alt="Headlights on the road at night while a car jumps">
+    <img class="shot" src="shots/delorean.png" width="256" height="224" alt="Charger and DeLorean fighting at dusk">
   </section>
 
   <section class="moves" aria-label="Moves">
@@ -100,17 +106,38 @@
       <div><kbd>X</kbd>Air Blast</div>
     </div>
     <div class="col">
-      <h2>Specials</h2>
+      <h2>Every car</h2>
       <div><kbd>&darr;&uarr;Y</kbd>Hydro Slam</div>
-      <p class="car">&rsquo;63 Stingray</p>
+      <div><kbd>Y</kbd><kbd>B</kbd>Slap into Whip on contact</div>
+      <div>Then cancel into a special</div>
+      <div><kbd>START</kbd>Title &rarr; pick a car &rarr; fight</div>
+    </div>
+  </section>
+  <section class="roster" aria-label="Cars and their specials">
+    <div class="card"><p class="car">&rsquo;63 Stingray</p>
       <div><kbd>&rarr;&rarr;B</kbd>Big Block Charge</div>
       <div><kbd>&larr;&larr;Y</kbd>Split-Window Slam</div>
-      <div><kbd>&darr;&darr;X</kbd>Side-Pipe Shotgun</div>
-      <p class="car">Testarossa</p>
+      <div><kbd>&darr;&darr;X</kbd>Side-Pipe Shotgun</div></div>
+    <div class="card"><p class="car">Testarossa</p>
       <div><kbd>&rarr;&rarr;B</kbd>Flat-12 Tornado</div>
       <div><kbd>&larr;&rarr;Y</kbd>Strake Razor</div>
-      <div><kbd>&darr;&darr;X</kbd>Rosso Inferno</div>
-    </div>
+      <div><kbd>&darr;&darr;X</kbd>Rosso Inferno</div></div>
+    <div class="card"><p class="car">Countach</p>
+      <div><kbd>&rarr;&rarr;B</kbd>Wedge Rush</div>
+      <div><kbd>&larr;&rarr;Y</kbd>Scissor Guillotine</div>
+      <div><kbd>&darr;&darr;X</kbd>Toro Flame</div></div>
+    <div class="card"><p class="car">&rsquo;69 Charger</p>
+      <div><kbd>&rarr;&rarr;B</kbd>Hemi Ram</div>
+      <div><kbd>&larr;&larr;Y</kbd>Burnout</div>
+      <div><kbd>&darr;&darr;X</kbd>Ramp Jump</div></div>
+    <div class="card"><p class="car">DeLorean</p>
+      <div><kbd>&rarr;&rarr;B</kbd>88 MPH</div>
+      <div><kbd>&larr;&larr;Y</kbd>Gullwing Slam</div>
+      <div><kbd>&darr;&darr;X</kbd>Plutonium Bolt</div></div>
+    <div class="card"><p class="car">930 Turbo</p>
+      <div><kbd>&rarr;&rarr;B</kbd>Turbo Lag</div>
+      <div><kbd>&larr;&rarr;Y</kbd>Whale Tail</div>
+      <div><kbd>&darr;&darr;X</kbd>Wastegate</div></div>
   </section>
 
   <footer>

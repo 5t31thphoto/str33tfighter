@@ -95,6 +95,8 @@ def main():
     ap.add_argument('--camz', type=int, default=0)
     ap.add_argument('--p1', type=int, default=0, help='P1 car frame')
     ap.add_argument('--p2', type=int, default=0, help='P2 car frame')
+    ap.add_argument('--car1', type=int, default=0, help='P1 car 0..5')
+    ap.add_argument('--car2', type=int, default=1, help='P2 car 0..5')
     ap.add_argument('--text', default='ROUND 1')
     ap.add_argument('--p1lift', type=int, default=0)
     ap.add_argument('--p2lift', type=int, default=0)
@@ -111,6 +113,12 @@ def main():
 
     cg = rd('cgram_keys.bin')[a.kf * 512:(a.kf + 1) * 512]
     pal = [color(cg[i * 2] | (cg[i * 2 + 1] << 8)) for i in range(256)]
+    carkf = rd('car_kf.bin')
+    for pl, car in enumerate((a.car1, a.car2)):
+        alt = 1 if (pl == 1 and a.car1 == a.car2) else 0
+        o = ((car * 2 + alt) * 64 + a.kf) * 32
+        for i in range(1, 16):
+            pal[128 + pl * 16 + i] = color(carkf[o + i * 2] | (carkf[o + i * 2 + 1] << 8))
     sky = rd('sky_tables.bin')[a.kf * k['SKY_TABLE_SIZE']:]
     road_t, road_m = decode_tiles(rd('road_tiles.bin'), 4), rd('road_map.bin')
     mtn_t, mtn_m = decode_tiles(rd('mtn_tiles.bin'), 4), rd('mtn_map.bin')
@@ -234,9 +242,11 @@ def main():
 
     # cars (frame data straight from the streamed blobs)
     flame = [obj_block(tabs['NitroTiles'][i], 16) for i in range(2)]
-    FX1, FX2, FY = (19, 17), (61, 63), (80, 81)
+    NAMES = ['stingray', 'testarossa', 'countach', 'charger', 'delorean', 'porsche930']
+    FX1, FX2, FY = (19, 17, 33, 17, 32, 21), (61, 63, 47, 63, 48, 59), (80, 81, 81, 83, 81, 80)
+    cars = (a.car1, a.car2)
     for pl, (cx, fr, flip, lift) in enumerate(((a.p1x, a.p1, False, a.p1lift), (a.p2x, a.p2, True, a.p2lift))):
-        blob = rd(f"car_p{pl + 1}_{fr:02d}.bin")
+        blob = rd(f"car_{NAMES[cars[pl]]}_{fr:02d}.bin")
         t = decode_tiles(blob, 4)
         car = np.zeros((96, 96), np.uint8)
         for i in range(144):
@@ -250,9 +260,9 @@ def main():
             put_sprite(end, cx + 16, k['CAR_GROUND'] - 28, 2, hflip=True)
         put_sprite(car, cx - 48, top, pl, hflip=flip)
         if f'p{pl + 1}' in a.flames:
-            for fx in (FX1[pl], FX2[pl]):
+            for fx in (FX1[cars[pl]], FX2[cars[pl]]):
                 x = (80 - fx) if flip else fx
-                put_sprite(flame[pl % 2], cx - 48 + x, top + FY[pl], 2)
+                put_sprite(flame[pl % 2], cx - 48 + x, top + FY[cars[pl]], 2)
 
     if a.proj:
         fb = obj_block(tabs['FireballTiles'][1], 16)

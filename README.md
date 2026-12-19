@@ -2,7 +2,7 @@
 
 A two-player SNES fighting game that looks like a racing game. Two cars run side by side down an endless road, seen from behind. The race runs on its own, like a Smash Bros stage, and the players only fight.
 
-Written in 65816 assembly with [libSFX](https://github.com/Optiroc/libSFX) (ca65). It builds a real LoROM `.sfc`: 4 Mbit, FastROM, no enhancement chips. That runs in emulators and on flash carts like the FXPak Pro or EverDrive.
+Written in 65816 assembly with [libSFX](https://github.com/Optiroc/libSFX) (ca65). It builds a real LoROM `.sfc`: 8 Mbit, FastROM, no enhancement chips. That runs in emulators and on flash carts like the FXPak Pro or EverDrive.
 
 ## Build
 
@@ -17,6 +17,12 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 `make` regenerates `data/` from `assets/` whenever a PNG or tool script changes.
 
 **Run:** Mesen 2 / MesenCE is recommended because its debugger loads `str33tfighter.cpu.sym`. bsnes and snes9x also work.
+
+## Flow
+
+Title screen → **car select** (both players pick from a 3×2 grid at the same time: d-pad moves, any face button or Start locks in) → **VS** screen → best-of-3 fight → back to car select, like the arcade. If both players pick the same car, P2 gets that car's alternate paint. There is no CPU opponent; it needs two pads.
+
+**Cars:** '63 Stingray (Deep Lagoon, plum accent), Testarossa (Obsidian Plum, teal accent), Countach, '69 Charger, DeLorean, 930 Turbo.
 
 ## Controls (both pads)
 
@@ -42,21 +48,33 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 **Motion specials** (two d-pad taps relative to facing, then the button, within a few frames)
 | Car | Input | Move |
 |---|---|---|
-| both | ↓ ↑ + Y | Hydro Slam |
-| '63 Stingray (P1) | → → + B | Big Block Charge |
+| every car | ↓ ↑ + Y | Hydro Slam |
+| '63 Stingray | → → + B | Big Block Charge |
 | | ← ← + Y | Split-Window Slam (3 hits) |
 | | ↓ ↓ + X | Side-Pipe Shotgun (fast, short range) |
-| Testarossa (P2) | → → + B | Flat-12 Tornado (2-hit aerial spin) |
+| Testarossa | → → + B | Flat-12 Tornado (2-hit aerial spin) |
 | | ← → + Y | Strake Razor (2 hits) |
 | | ↓ ↓ + X | Rosso Inferno (slow, beats other projectiles) |
+| Countach | → → + B | Wedge Rush (2 hits) |
+| | ← → + Y | Scissor Guillotine (3 door hits) |
+| | ↓ ↓ + X | Toro Flame |
+| '69 Charger | → → + B | Hemi Ram (slow start, huge hit) |
+| | ← ← + Y | Burnout (4 hits, tail out) |
+| | ↓ ↓ + X | Ramp Jump |
+| DeLorean | → → + B | 88 MPH (flickers out, reappears behind the opponent, hits) |
+| | ← ← + Y | Gullwing Slam (2 hits) |
+| | ↓ ↓ + X | Plutonium Bolt (fast) |
+| 930 Turbo | → → + B | Turbo Lag (slow start, huge hit) |
+| | ← → + Y | Whale Tail (rolling, 2 hits) |
+| | ↓ ↓ + X | Wastegate (slow, beats other projectiles) |
 
 **Combos:** when Door Slap connects (hit or block), you can cancel it into Handbrake Whip or a special. The whip can cancel into a special. Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter.
 
 **Other:** cars can jump over each other and switch sides. Ground attacks pass under a car that's airborne. Throws beat block, and jumping beats throws and projectiles.
 
-Start begins a best-of-3 match. Hold Select to fast-forward the day/night cycle.
+Hold Select during a fight to fast-forward the day/night cycle.
 
-The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. Each car's special list (`SpecP1` / `SpecP2`) is a table of taps, button and move id, so adding a special takes one row.
+The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. Each car's special list (`SpecCar0`..`SpecCar5`) is a table of taps, button and move id, so adding a special takes one row.
 
 ## Sound
 
@@ -69,6 +87,10 @@ The SPC700 runs a custom driver (`Audio/Driver.s700`) that composes a lofi/vapor
 Voice 7 plays sound effects. The game queues them with `PlaySfx`, which writes the id to APU port 0 and a new sequence number to port 1. The instruments and effects are synthesized and BRR-encoded by `tools/make_audio.py` (outputs are committed).
 
 ## How it works
+
+**Scenes.** `scene` picks the per-frame routine (title, select, VS, fight). Changing scene goes through an `Enter*` routine: force blank, stop HDMA, load that screen's VRAM/CGRAM, set up the PPU, display on at the next vblank. The menu screens are one full-screen BG1 image each (≤1024 tiles, 7 palettes × 15 colors, chosen per tile) made by `tools/make_screens.py`, with BG3 text on top. The VS screen is a precomputed map per car pairing (36 × 2 KB) that reuses the select screen's tiles, with P2's portrait mirrored by tile flips.
+
+**Per-car data.** Each player has `p_car`; frame blobs are indexed `car*13 + frame`. Palettes come from `CarKf`: every car's main and alternate paint pre-tinted for all 64 times of day, uploaded to OBJ palettes 0/1 right after each keyframe. The car's door sprites are copied into the player's slots when the fight starts.
 
 **Frame loop.** During active display, the main loop does: input → game state → world (time, curves, posts) → road tables → upload scheduling → OAM → HUD. Then it raises `nmi_ready`. In vblank, `VBL` sends OAM, the HDMA table pointers, the BG2 scroll, and **one** large transfer. If the main loop runs late, vblank does nothing and the previous frame repeats cleanly.
 
@@ -106,15 +128,18 @@ Everything in `assets/` is placeholder art. The cars are pre-rendered by `tools/
 
 | File | Size | Notes |
 |---|---|---|
-| `cars/p1/frame_00..10.png`, `cars/p2/...` | 96×96 | Rear view, tyres touching y≈87. The palette is read from the PNG. |
-| `cars/p*/door_0.png`, `door_1.png` | 32×32 | Door half open / fully open, hinge on the left edge (the car's right side) |
+| `cars/<car>/frame_00..12.png` | 96×96 | Rear view, tyres touching y≈87 |
+| `cars/<car>/door_0.png`, `door_1.png` | 32×32 | Door half open / fully open, hinge on the left edge (the car's right side) |
+| `cars/<car>/portrait.png`, `hero_l/r.png` | 64×48, 184×112 | Select-screen portrait, title-screen art |
+| `cars/palettes.txt` | | Main and alt palette per car (written by `render_cars.py`) |
+| `screens/*` | | Title/select/VS screens, built by `tools/make_screens.py` (wordmark, skyline, lightning, quantizer) |
 | `sprites/*.png` | 32×32 / 16×16 | Sun, moon, posts (by distance), roll shadow, hit sparks (misc palette) |
 | `bg/mountains.png` | 512×64 | ≤15 colors, must tile horizontally, ≤256 unique 8×8 tiles |
 | `bg/font.png` | 8 px tall | 2bpp: 1 = glyph, 2 = shadow. Character order is in `build_assets.py` |
 
-**Car frame order** (matches `FR_*` in `src/defs.i`): 0 idle, 1 brake/block, 2 hit, 3 swerve lean, 4–10 barrel roll at 45° steps, clockwise seen from behind. The game mirrors frames when a car faces left.
+**Car frame order** (matches `FR_*` in `src/defs.i`): 0 idle, 1 brake/block, 2 hit, 3 swerve lean, 4–10 barrel roll at 45° steps, clockwise seen from behind, 11–12 handbrake whip (tail swinging out). The game mirrors frames when a car faces left.
 
-**Car palette slots**: 1 outline, 2–3 tyres, 4–5 glass, 6–10 body ramp, 11–12 chrome, **13–14 taillights (emissive)**, 15 accent. P1 is Deep Lagoon with a plum stripe; P2 is Obsidian Plum with a teal stripe.
+**Car palette slots**: 1 outline, 2–3 tyres, 4–5 glass, 6–10 body ramp, 11–12 chrome, **13–14 taillights (emissive)**, 15 accent. The Stingray is Deep Lagoon with a plum accent; the Testarossa is Obsidian Plum with a teal accent.
 
 **Blender workflow:** render a turntable or roll sequence at 96×96 with an orthographic or long-lens camera behind the car. Quantize to 15 colors in the slot order above (for example with Aseprite, or a small PIL script). Save as indexed PNG.
 
@@ -122,14 +147,15 @@ Everything in `assets/` is placeholder art. The cars are pre-rendered by `tools/
 
 **Preview without an emulator:**
 ```sh
-python3 tools/preview_frame.py --kf 18 --curve -90 --p1 3 --p2 1 --text "FIGHT!" --out preview.png
+python3 tools/preview_frame.py --kf 18 --curve -90 --car1 3 --car2 4 --p1 3 --p2 1 --text "FIGHT!" --out preview.png
 ```
 This decodes the built `data/` exactly as the ROM uses it: tiles, maps, palettes, HDMA tables and sprites.
 
 ## Layout
 
 ```
-src/main.s      boot, PPU/HDMA setup, frame loop, vblank + upload scheduler
+src/main.s      boot, scene loop, fight setup, vblank + upload scheduler
+src/scenes.s    title, car select, VS screens
 src/world.s     time of day, curve script, speed, posts, per-line road tables
 src/oam.s       sprite list: cars (metasprites + doors), shadows, posts, sun/moon, sparks
 src/fighter.s   match/round flow, player state machine, moves, hit/block, push boxes

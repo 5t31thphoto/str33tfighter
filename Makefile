@@ -13,7 +13,7 @@ headers         := $(wildcard src/*.i src/*.s Audio/*.inc) data/gen.inc data/gen
 derived_files   := data/gen.inc data/gen_const.inc data/banks.inc
 clean_dirs      := data
 
-assets          := $(shell find assets -name '*.png') tools/build_assets.py tools/snesgfx.py
+assets          := $(shell find assets -name '*.png' -o -name '*.bin' -o -name '*.txt') tools/build_assets.py tools/snesgfx.py
 
 include $(libsfx_dir)/libSFX.make
 
