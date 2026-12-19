@@ -219,6 +219,11 @@ def title_image():
     img.paste(wm, ((W - wm.width) // 2 - 8, 2), wm)
     wm2 = wordmark('FIGHTER', 120, 240)
     img.paste(wm2, ((W - wm2.width) // 2 + 6, 48), wm2)
+    # letter mask for the sheen that sweeps over the wordmark (build_assets)
+    mask = Image.new('L', (W, H), 0)
+    mask.paste(wm.getchannel('A'), ((W - wm.width) // 2 - 8, 2))
+    mask.paste(Image.new('L', wm2.size, 255), ((W - wm2.width) // 2 + 6, 48), wm2.getchannel('A'))
+    mask.point(lambda v: 255 if v >= 128 else 0).save(f'{OUT}/title_glint_mask.png')
     d = ImageDraw.Draw(img)
     for x, y, s in ((30, 10, 4), (236, 54, 4), (150, 46, 3), (60, 98, 3)):
         sparkle(d, x, y, s)

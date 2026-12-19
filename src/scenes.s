@@ -13,11 +13,14 @@ ScreenOff:
         stz     HDMAEN
         rts
 
-; Display back on at the next vblank.
+; Display back on at the next vblank, fading in (see FadeIn).
 ScreenOn:
         RW_assume a8i16
-        lda     #inidisp(ON, DISP_BRIGHTNESS_MAX)
-        sta     SFX_inidisp
+        stz     fade_lvl
+        stz     SFX_inidisp             ; on, brightness 0
+        lda     #$7F                    ; start fully broken up
+        sta     MOSAIC
+        sta     mosaic_v
         rts
 
 ; PPU state shared by the menu screens.
@@ -48,9 +51,15 @@ MenuPpu:
         lda     #$15                    ; BG1, BG3, OBJ
         sta     TM
         stz     TS
+        stz     TMW
+        stz     W12SEL
+        stz     menu_flash
+        stz     MOSAIC
+        stz     mosaic_v
         stz     CGADSUB
         stz     CGSWSEL
         stz     WOBJSEL
+        stz     HDMAEN
         lda     #$E0
         sta     COLDATA
         rts
@@ -155,6 +164,66 @@ MenuUpload:
 :       rts
 
 ;-------------------------------------------------------------------------------
+; Menu effects, from the vblank handler (a8i16): VS halves sliding in and the
+; flash when they meet; the sheen running over the title wordmark.
+MenuFx:
+        RW_assume a8i16
+        ldx     scene
+        cpx     #SC_VS
+        bne     @title
+        lda     vs_off                  ; P1 half slides in from the left edge,
+        sta     BG1HOFS                 ; P2 half from the right edge
+        stz     BG1HOFS
+        RW a16
+        lda     vs_off
+        eor     #$FFFF
+        inc     a
+        RW a8
+        sta     BG2HOFS
+        xba
+        and     #3
+        sta     BG2HOFS
+        lda     #127                    ; each half only on its own side (the
+        sec                             ; 32-tile map wraps, so this also hides
+        sbc     vs_off                  ; the other portrait coming round)
+        sta     WH1
+        lda     #128
+        clc
+        adc     vs_off
+        sta     WH2
+        bra     @flash
+@title: cpx     #SC_TITLE
+        bne     @flash
+        RW a16                          ; this frame's sheen table
+        lda     glint_x
+        cmp     #GLINT_STEPS
+        bcc     :+
+        lda     #GLINT_STEPS            ; (the empty one)
+:       asl
+        tax
+        lda     f:GlintPtr,x
+        sta     A1T0L
+        RW a8
+        lda     #%00000001              ; HDMA ch0 drives the sheen windows
+        sta     HDMAEN
+@flash: lda     menu_flash
+        beq     @off
+        stz     CGSWSEL
+        lda     #$3F
+        sta     CGADSUB
+        lda     menu_flash
+        asl
+        asl
+        ora     #$E0
+        sta     COLDATA
+        rts
+@off:   ldx     scene
+        cpx     #SC_TITLE               ; the title keeps its sheen math
+        beq     :+
+        stz     CGADSUB
+:       rts
+
+;-------------------------------------------------------------------------------
 ; Title: STR33T FIGHTER splash, PRESS START blinks.
 EnterTitle:
         RW_assume a8i16
@@ -174,7 +243,20 @@ EnterTitle:
         stz     menu_timer
         lda     #SC_TITLE
         sta     scene
+        stz     glint_x
         RW a8
+        ; sheen: color math adds white to BG1 inside windows 1|2, which HDMA
+        ; (tables from build_assets) fits to the letters under a sweeping band
+        lda     #$10                    ; math only inside the color window
+        sta     CGSWSEL
+        lda     #$01                    ; add, BG1
+        sta     CGADSUB
+        lda     #$A0                    ; color window = W1 | W2
+        sta     WOBJSEL
+        stz     WOBJLOG
+        lda     #$E0 | 14
+        sta     COLDATA
+        HDMA_set_absolute 0, 4, WH0, GlintTables
         jmp     ScreenOn
 
 TitleUpdate:
@@ -182,6 +264,12 @@ TitleUpdate:
         RW a16
         inc     frame_count
         inc     menu_timer
+        lda     glint_x                 ; sheen sweeps across every 3 s
+        inc     a
+        cmp     #180
+        bcc     :+
+        lda     #0
+:       sta     glint_x
         lda     menu_timer
         and     #$0020
         bne     :+
@@ -468,6 +556,43 @@ EnterVs:
         ldx     #VRAM_BG1_MAP >> 1
         ldy     #2048
         jsr     DmaVramPrepared
+        RW a16                          ; same map again for BG2 (the right half)
+        lda     sel_cur
+        asl
+        tax
+        lda     sel_cur+2
+        xba
+        asl
+        asl
+        asl
+        clc
+        adc     VsMapAddr,x
+        sta     A1T6L
+        RW a8
+        ldx     #VRAM_BG2_MAP >> 1
+        ldy     #2048
+        jsr     DmaVramPrepared
+        lda     #(((VRAM_BG2_MAP >> 1) >> 10) << 2) | 0
+        sta     BG2SC
+        lda     #((VRAM_BG1_TILES >> 1) >> 12) << 4 | ((VRAM_BG1_TILES >> 1) >> 12)
+        sta     BG12NBA                 ; BG2 shares BG1's tiles here
+        lda     #$ff
+        sta     BG2VOFS
+        lda     #$03
+        sta     BG2VOFS
+        stz     WH0                     ; W1 = left half, W2 = right half (MenuFx
+        lda     #127                    ; narrows them while the halves slide in)
+        sta     WH1
+        lda     #128
+        sta     WH2
+        lda     #255
+        sta     WH3
+        lda     #$C3                    ; BG1 only inside W1, BG2 only inside W2
+        sta     W12SEL
+        lda     #$03
+        sta     TMW
+        lda     #$17                    ; BG1, BG2, BG3, OBJ
+        sta     TM
         jsr     HideOam
         RW a16
         jsr     ClearTextRows
@@ -492,13 +617,19 @@ EnterVs:
         jsr     PutCpu
 :       lda     #1
         sta     hud_dirty
-        lda     #SFX_HIT
-        jsr     PlaySfx
         stz     menu_timer
+        lda     #127
+        sta     vs_off
+        stz     menu_flash
         lda     #SC_VS
         sta     scene
         RW a8
         jmp     ScreenOn
+
+VsSlide:                                ; 127 * (1 - t/20)^2
+.repeat 20, I
+        .word (127 * (20 - I) * (20 - I)) / 400
+.endrepeat
 
 ; "CPU" at address y (a16i16)
 PutCpu:
@@ -516,7 +647,25 @@ VsUpdate:
         RW a16
         inc     frame_count
         inc     menu_timer
-        lda     menu_timer
+        lda     menu_flash
+        beq     :+
+        dec     menu_flash
+:       lda     menu_timer              ; halves slide together, then flash + clang
+        cmp     #20
+        bcs     :+
+        asl
+        tax
+        lda     VsSlide,x
+        sta     vs_off
+        bra     :++
+:       stz     vs_off
+        cmp     #20
+        bne     :+
+        lda     #6
+        sta     menu_flash
+        lda     #SFX_HIT
+        jsr     PlaySfx
+:       lda     menu_timer
         cmp     #VS_FRAMES
         bcs     @go
         cmp     #20                     ; START skips (after a moment)

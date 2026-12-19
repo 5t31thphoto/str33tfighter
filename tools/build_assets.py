@@ -641,6 +641,42 @@ blob('LightTables', 'light_tables.bin', bytes(light_all))
 for label, name, data in car_frame_blobs:
     blob(label, name, data)
 
+# Title sheen: per-frame HDMA tables for windows 1+2 (WH0-WH3) that cover only
+# the wordmark's letters inside a slanted band sweeping left to right.
+gm = Image.open(f'{ASSETS}/screens/title_glint_mask.png').convert('L')
+GW, GH = gm.size
+gpx = gm.load()
+GLINT_LINES = max(y for y in range(GH) for x in range(GW) if gpx[x, y]) + 1
+GLINT_BAND = 14
+glint, glint_offs = bytearray(), []
+for gx in range(-40, 300, 6):
+    glint_offs.append(len(glint))
+    rows = []
+    for y in range(GLINT_LINES):
+        l = gx - y // 2
+        cols = [x for x in range(max(0, l), min(GW, l + GLINT_BAND)) if gpx[x, y]]
+        runs = []
+        for x in cols:
+            if runs and runs[-1][1] == x - 1:
+                runs[-1][1] = x
+            else:
+                runs.append([x, x])
+        if len(runs) > 2:
+            runs = [runs[0], [runs[1][0], runs[-1][1]]]
+        w = [255, 0, 255, 0]
+        for i, (a, b) in enumerate(runs):
+            w[i * 2:i * 2 + 2] = [a, b]
+        rows.append(w)
+    glint.append(0x80 | GLINT_LINES)
+    for w in rows:
+        glint += bytes(w)
+    glint += bytes([1, 255, 0, 255, 0, 0])
+GLINT_EMPTY = len(glint)
+glint += bytes([1, 255, 0, 255, 0, 0])
+assert GLINT_LINES < 128
+blob('GlintTables', 'glint_tables.bin', bytes(glint))
+const('GLINT_STEPS', len(glint_offs))
+
 BANK_SIZE = 0x8000
 FIRST_BANK, LAST_BANK = 1, 30          # bank 31 holds the SPC700 program
 banks = {b: 0 for b in range(FIRST_BANK, LAST_BANK + 1)}
@@ -675,6 +711,7 @@ table('VsMapAddr', '.word', [f'.loword(VsMaps{a})' for a in range(NCARS)], 8)
 table('VsMapBank', '.word', [f'^VsMaps{a}' for a in range(NCARS)], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)
 table('CgramPtr', '.word', [f'.loword(CgramKeys + {k * 512})' for k in range(KF)], 8)
+table('GlintPtr', '.word', [f'.loword(GlintTables + {o})' for o in glint_offs + [GLINT_EMPTY]], 8)
 table('LightPtr', '.word', [f'.loword(LightTables + {k * LIGHT_TABLE_SIZE})' for k in range(LIGHT_LEVELS)], 8)
 
 with open(os.path.join(OUT, 'gen_const.inc'), 'w') as f:

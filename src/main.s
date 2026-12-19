@@ -203,6 +203,11 @@ car_fx1:        .res 2
 car_fx2:        .res 2
 car_fy:         .res 2
 p_bot:          .res 4          ; 1 = CPU drives this car
+fade_lvl:       .res 2          ; fade-in brightness 0..15
+mosaic_v:       .res 2          ; MOSAIC value for the next vblank
+vs_off:         .res 2          ; VS card halves: slide offset (px)
+menu_flash:     .res 2          ; menus: white flash frames
+glint_x:        .res 2          ; title: sheen position
 p_dip:          .res 4          ; nose dip after a walk stops
 brake_on:       .res 4          ; brake lamps lit (last frame)
 p_cseq:         .res 4          ; chain buttons so far (3 bits per press)
@@ -308,12 +313,16 @@ MainLoop:
         beq     @run
         ldy     #SC_NONE
         sty     scene_req
+        phx
+        jsr     FadeOut
+        plx
         jsr     (EnterJump,x)
 @run:   jsr     ReadInput
         ldx     scene
         jsr     (UpdateJump,x)
         jsr     SendSfx
         jsr     SendAudio
+        jsr     FadeIn
         lda     #1
         sta     nmi_ready
 :       lda     nmi_ready               ; busy-wait: VBL clears the flag
@@ -380,6 +389,8 @@ EnterFight:
         lda     #$A0                    ; color window uses W1 and W2 (OR)
         sta     WOBJSEL
         stz     WOBJLOG
+        stz     W12SEL                  ; the VS screen windows BG1/BG2: undo that
+        stz     TMW
         lda     #$E0                    ; fixed color black until HDMA sets it
         sta     COLDATA
         lda     #$17
@@ -557,6 +568,61 @@ SetupCars:
         rts
 
 .include "src/scenes.s"
+
+;-------------------------------------------------------------------------------
+; Scene transitions: fade to black while the picture breaks up into mosaic
+; blocks, and the reverse when the next scene comes up.
+FadeOut:
+        RW_assume a8i16
+        lda     SFX_inidisp
+        bmi     @done                   ; already blanked
+        RW a16
+        lda     #UPL_NONE
+        sta     upl_kind
+        RW a8
+@step:  lda     z:SFX_tick              ; one step per frame
+:       cmp     z:SFX_tick
+        beq     :-
+        lda     SFX_inidisp
+        and     #$0F
+        sec
+        sbc     #2
+        bpl     :+
+        lda     #0
+:       sta     SFX_inidisp
+        jsr     FadeMosaic
+        lda     SFX_inidisp
+        bne     @step
+        lda     z:SFX_tick              ; let the last step reach the screen
+:       cmp     z:SFX_tick
+        beq     :-
+@done:  rts
+FadeMosaic:                             ; block size grows as it darkens
+        eor     #$0F
+        lsr
+        asl
+        asl
+        asl
+        asl
+        ora     #$0F                    ; BG1-BG4
+        sta     MOSAIC
+        sta     mosaic_v
+        rts
+
+FadeIn:
+        RW_assume a8i16
+        lda     fade_lvl
+        cmp     #15
+        bcs     @done
+        inc     a
+        inc     a
+        cmp     #15
+        bcc     :+
+        lda     #15
+:       sta     fade_lvl
+        sta     SFX_inidisp
+        jsr     FadeMosaic
+@done:  rts
 
 ; Brake lamps light while a car shows its braking pose; when they go out the
 ; palettes are reloaded (next vblank) to restore the normal lamp colours.
@@ -860,6 +926,8 @@ VBL:
         rtl
 :
         OAM_memcpy shadow_oam
+        lda     mosaic_v
+        sta     MOSAIC
 
         lda     bg2_scroll
         sta     BG2HOFS
@@ -884,7 +952,10 @@ VBL:
         jsr     (UploadJump,x)
         ldx     scene                   ; fight: wreck flash / shake
         cpx     #SC_FIGHT
-        bne     @nofx
+        beq     :+
+        jsr     MenuFx
+        bra     @nofx
+:
         lda     flash_t
         beq     @noflash
         stz     CGSWSEL                 ; add white to every layer, everywhere
