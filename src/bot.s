@@ -11,6 +11,22 @@ BOT_BUTTONS     = JOY_B | JOY_Y | JOY_A | JOY_X | JOY_L | JOY_R
 BotInput:
         RW_assume a8i16
         RW a16
+        lda     game_state              ; DEMOLISH IT!: CPU cars sit still (the
+        cmp     #GS_FINISH              ; winner decides in StFinish)
+        bne     @run
+        ldx     #0
+        jsr     @quiet
+        ldx     #2
+        jsr     @quiet
+        RW a8
+        rts
+@quiet: RW_assume a16i16
+        lda     p_bot,x
+        beq     :+
+        stz     joy_cont,x
+        stz     joy_trig,x
+:       rts
+@run:
         ldx     #0
         jsr     BotOne
         ldx     #2

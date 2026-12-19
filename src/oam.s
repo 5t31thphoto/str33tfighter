@@ -29,14 +29,35 @@ BuildOam:
         bne     :-
         lda     #1                      ; gameplay sprites always get their tiles
         sta     oam_ess
-
+        stz     oam_dy                  ; screen shake: everything jolts 2 px
+        lda     quake_t
+        beq     :++
+        lda     frame_count
+        and     #2
+        beq     :+
+        lda     #$FFFC
+:       clc
+        adc     #2
+        sta     oam_dy
+:       jsr     DrawParticles           ; wreck effects in front of everything
         jsr     DrawSpark
         ldx     #0
         jsr     DrawProjectile
         ldx     #2
         jsr     DrawProjectile
 
-        ; attacker drawn in front of the other car
+        ; a wreck: the winner in front. Otherwise the attacker is in front.
+        lda     p_state
+        cmp     #PS_CINE
+        bne     @nocine
+        ldx     winner
+        jsr     DrawCar
+        lda     winner
+        eor     #2
+        tax
+        jsr     DrawCar
+        bra     @cars_done
+@nocine:
         lda     p_state+2
         cmp     #PS_ATTACK
         bne     @p1first
@@ -75,6 +96,10 @@ OamAdd:
         RW_assume a16i16
         phx
         phy
+        lda     oam_y                   ; screen shake
+        clc
+        adc     oam_dy
+        sta     oam_y
         lda     oam_idx
         cmp     #128
         bcs     @far
@@ -200,7 +225,10 @@ HiBigMask: .word $02, $08, $20, $80
 ; vblank) resident in VRAM, so tiles and layout always match.
 DrawCar:
         RW_assume a16i16
-        lda     p_hide,x                ; 88 MPH flicker
+        lda     p_gone,x                ; vanished (a wreck)
+        beq     :+
+        rts
+:       lda     p_hide,x                ; 88 MPH flicker
         beq     :+
         lda     frame_count
         and     #2
@@ -398,6 +426,10 @@ DrawCar:
 ; Ground shadow while a car is airborne (barrel roll): end, middle, end(flipped)
 DrawRollShadow:
         RW_assume a16i16
+        lda     p_gone,x
+        beq     :+
+        rts
+:
         lda     p_lift,x
         beq     @out
         lda     p_yoff,x
@@ -764,7 +796,12 @@ DrawSmoke:
 ; off a wrecked body; the wear itself is in the palettes. Drawn behind the cars.
 DrawDamage:
         RW_assume a16i16
+        lda     p_gone,x
+        bne     :+
         lda     p_dmg,x
+        bne     :++
+:       rts
+:       cmp     #3                      ; burnt out: the wreck's own fire takes over
         bne     :+
         rts
 :       lda     p_hide,x

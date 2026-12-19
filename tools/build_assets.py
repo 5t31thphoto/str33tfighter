@@ -434,6 +434,16 @@ def damaged(pal, lvl):
     if lvl == 0:
         return pal
     out = list(pal)
+    if lvl == 3:                                        # burnt out by a wreck
+        ash = [(14, 12, 12), (22, 19, 18), (34, 28, 25), (48, 40, 34), (66, 54, 44)]
+        for i in range(6, 11):
+            out[i] = ash[i - 6]
+        out[15] = (40, 30, 26)
+        out[4], out[5] = (16, 14, 14), (60, 44, 30)     # glass gone, embers glow
+        out[11], out[12] = (58, 52, 48), (90, 80, 72)
+        out[13], out[14] = (40, 16, 8), (70, 26, 10)
+        out[2], out[3] = (12, 10, 10), (24, 20, 18)
+        return out
     dirt = (104, 90, 72)
 
     def wear(c, desat, dark, mix):
@@ -457,7 +467,7 @@ def damaged(pal, lvl):
 
 
 CarKfAddr, CarKfBank = [], []
-for lvl in range(3):
+for lvl in range(4):
     car_kf = bytearray()
     for pal in car_pals:
         dpal = damaged(pal, lvl)
@@ -596,8 +606,8 @@ inc.append('.segment "RODATA"')
 labels = [l for l, _, _ in car_frame_blobs]
 table('CarFrameAddr', '.word', [f'.loword({l})' for l in labels], 8)
 table('CarFrameBank', '.byte', [f'^{l}' for l in labels], 8)
-table('CarKfAddr', '.word', [f'.loword(CarKf{d})' for d in range(3)])
-table('CarKfBank', '.word', [f'^CarKf{d}' for d in range(3)])
+table('CarKfAddr', '.word', [f'.loword(CarKf{d})' for d in range(4)])
+table('CarKfBank', '.word', [f'^CarKf{d}' for d in range(4)])
 table('VsMapAddr', '.word', [f'.loword(VsMaps{a})' for a in range(NCARS)], 8)
 table('VsMapBank', '.word', [f'^VsMaps{a}' for a in range(NCARS)], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)

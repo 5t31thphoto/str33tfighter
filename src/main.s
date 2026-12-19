@@ -122,6 +122,8 @@ p_nexthit:      .res 4
 p_flames:       .res 4          ; exhaust flames this frame
 p_smoke:        .res 4          ; tyre smoke this frame
 p_combo:        .res 4
+p_d0:           .res 4          ; oldest tap (wrecks use three)
+p_t0:           .res 4
 p_d1:           .res 4          ; motion input history (older / newer tap)
 p_d2:           .res 4
 p_t1:           .res 4
@@ -213,6 +215,38 @@ spark_big:      .res 2
 f_flags:        .res 2
 f_unblock:      .res 2
 f_melee:        .res 2
+; wrecks
+fat_ptr:        .res 2          ; script position (0 = finished)
+fat_wait:       .res 2
+fat_until:      .res 2          ; waiting for a charge to connect
+fat_name:       .res 2
+fat_a:          .res 2
+fat_b:          .res 2
+f_op:           .res 2
+f_jmp:          .res 2
+f_cnt:          .res 2
+f_cx:           .res 2
+f_cy:           .res 2
+flash_t:        .res 2          ; screen flash frames
+quake_t:        .res 2          ; screen shake frames
+oam_dy:         .res 2          ; shake offset added to every sprite
+c_vx:           .res 4          ; scripted car motion
+c_vy:           .res 4
+c_l16:          .res 4          ; height in 1/16 px
+c_on:           .res 4          ; flying (gravity on)
+c_roll:         .res 4
+c_floor:        .res 4
+c_boom:         .res 4
+c_fire:         .res 4
+p_gone:         .res 4          ; car not drawn at all
+pt_life:        .res 24         ; particles (12)
+pt_type:        .res 24
+pt_x:           .res 24
+pt_y:           .res 24
+pt_vx:          .res 24
+pt_vy:          .res 24
+pt_g:           .res 24
+pt_who:         .res 24
 p_dmg:          .res 4          ; damage level 0..2
 p_palbank:      .res 4          ; bank of p_palsrc
 bot_hold:       .res 4          ; frames left on the bot's current input
@@ -515,6 +549,7 @@ SetupCars:
 
 .include "src/scenes.s"
 .include "src/bot.s"
+.include "src/fatality.s"
 
 ;-------------------------------------------------------------------------------
 ; Music intensity and engine rev for the SPC700 (ports 2 and 3), every frame.
@@ -807,6 +842,46 @@ VBL:
         tax
         RW a8
         jsr     (UploadJump,x)
+        ldx     scene                   ; fight: wreck flash / shake
+        cpx     #SC_FIGHT
+        bne     @nofx
+        lda     flash_t
+        beq     @noflash
+        stz     CGSWSEL                 ; add white to every layer, everywhere
+        lda     #$3F
+        sta     CGADSUB
+        lda     #%00011111              ; headlight COLDATA channel off meanwhile
+        sta     HDMAEN
+        lda     flash_t
+        asl
+        asl
+        cmp     #31
+        bcc     :+
+        lda     #31
+:       ora     #$E0
+        sta     COLDATA
+        bra     @shake
+@noflash:
+        lda     #$10
+        sta     CGSWSEL
+        lda     #$01
+        sta     CGADSUB
+        lda     #%00111111
+        sta     HDMAEN
+@shake: lda     quake_t
+        beq     @still
+        lda     frame_count
+        and     #2
+        beq     :+
+        lda     #<(-33 - 2)
+        bra     @vofs
+:       lda     #<(-33 + 2)
+        bra     @vofs
+@still: lda     #<(-33)
+@vofs:  sta     BG2VOFS
+        lda     #>(-33) & 3
+        sta     BG2VOFS
+@nofx:
 
         stz     nmi_ready
         rtl

@@ -126,6 +126,9 @@ ResetPlayers:
         stz     p_counter,x
         stz     p_shake,x
         stz     p_hide,x
+        stz     p_gone,x
+        stz     c_fire,x
+        stz     p_d0,x
         lda     p_facing,x
         sta     p_vflip,x
         lda     #MAX_HP
@@ -139,6 +142,15 @@ ResetPlayers:
         cpx     #4
         bne     :-
         stz     hitstop
+        stz     flash_t
+        stz     quake_t
+        ldy     #0
+:       lda     #0
+        sta     pt_life,y
+        iny
+        iny
+        cpy     #NPART*2
+        bne     :-
         stz     name_timer
         stz     spark_big
         stz     f_melee
@@ -157,7 +169,7 @@ GameUpdate:
         rts
 
 GameJump:
-        .addr   StIntro, StIntro, StFight, StKO, StMatchEnd
+        .addr   StIntro, StIntro, StFight, StKO, StMatchEnd, StFinish, StFatal
 
 StartRound:
         RW_assume a16i16
@@ -216,7 +228,25 @@ StKO:
         stz     input_on
         jsr     PlayersUpdate
         inc     game_timer
-        lda     game_timer
+        ldx     winner
+        txa
+        eor     #2
+        tay
+        lda     p_state,y
+        cmp     #PS_DAZED
+        bne     @norm
+        lda     game_timer              ; deciding round: on to DEMOLISH IT!
+        cmp     #80
+        bcc     @out
+        lda     #GS_FINISH
+        sta     game_state
+        stz     game_timer
+        stz     p_state,x               ; winner free to move (PS_IDLE)
+        stz     p_d0,x
+        stz     p_d1,x
+        stz     p_d2,x
+        rts
+@norm:  lda     game_timer
         cmp     #150
         bcc     @out
         ldx     winner
@@ -233,6 +263,7 @@ StKO:
 
 StMatchEnd:
         RW_assume a16i16
+        jsr     CineTick
         lda     winner
         lsr
         clc
@@ -269,7 +300,10 @@ StMatchEnd:
 UpdateDamage:
         RW_assume a16i16
         ldx     #0
-@l:     ldy     #0
+@l:     lda     p_dmg,x                 ; burnt out by a wreck: stays that way
+        cmp     #3
+        beq     @n
+        ldy     #0
         lda     p_hp,x
         cmp     #DMG1_HP
         bcs     :+
@@ -368,7 +402,10 @@ PlayerUpdate:
         sta     p_vflip,x
 
         lda     p_state,x               ; states are even: index into PsJump
-        cmp     #PS_LAND + 2
+        cmp     #PS_CINE
+        bne     :+
+        rts                             ; a wreck script owns this car
+:       cmp     #PS_CINE + 2
         bcs     @move
         phx
         tax
@@ -404,7 +441,24 @@ PlayerUpdate:
 :       sta     p_x,x
         rts
 
-PsJump: .addr   PsIdle, PsAttack, PsHit, PsBlock, PsKO, PsWin, PsThrown, PsAir, PsLand
+PsJump: .addr   PsIdle, PsAttack, PsHit, PsBlock, PsKO, PsWin, PsThrown, PsAir, PsLand, PsDazed, PsCine
+
+; Lost the match: rocks on its springs, smoking, waiting for the wreck.
+PsDazed:
+        RW_assume a16i16
+        lda     frame_count
+        and     #$0010
+        beq     :+
+        lda     #FR_HIT
+        bra     :++
+:       lda     #FR_IDLE
+:       sta     p_frame,x
+        lda     #DOOR_NONE
+        sta     p_door,x
+        stz     p_lift,x
+        jmp     Friction
+PsCine:
+        rts
 
 PsHit:
         RW_assume a16i16
@@ -454,6 +508,10 @@ RecordTaps:
 PushTap:
         RW_assume a16i16
         pha
+        lda     p_d1,x
+        sta     p_d0,x
+        lda     p_t1,x
+        sta     p_t0,x
         lda     p_d2,x
         sta     p_d1,x
         lda     p_t2,x
@@ -1483,6 +1541,20 @@ ApplyHit:
 
 ApplyHitCore:
         RW_assume a16i16
+        lda     p_state,y               ; a plain hit on the dazed car: knocked away
+        cmp     #PS_DAZED
+        bne     :+
+        lda     #PS_KO
+        sta     p_state,y
+        lda     f_knock
+        sta     p_vx,y
+        lda     #SFX_CRASH
+        jsr     PlaySfx
+        lda     #GS_MATCHEND
+        sta     game_state
+        stz     game_timer
+        rts
+:
         ; counter stance: the defender turns a melee hit straight back
         lda     f_melee
         beq     @nocounter
@@ -1674,6 +1746,12 @@ ApplyHitCore:
         sta     p_air,x
         stx     winner
         inc     p_wins,x
+        lda     p_wins,x                ; the deciding round: left dazed for the wreck
+        cmp     #WINS_NEEDED
+        bcc     :+
+        lda     #PS_DAZED
+        sta     p_state,y
+:
         lda     #20                     ; the knockout blow hangs in the air
         sta     hitstop
         sta     p_shake,y

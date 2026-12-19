@@ -88,6 +88,8 @@ GS_INTRO        = 2
 GS_FIGHT        = 4
 GS_KO           = 6
 GS_MATCHEND     = 8
+GS_FINISH       = 10                    ; DEMOLISH IT!: winner may wreck the dazed loser
+GS_FATAL        = 12                    ; a wreck playing out
 
 ; Player states
 PS_IDLE         = 0
@@ -99,6 +101,8 @@ PS_WIN          = 10
 PS_THROWN       = 12
 PS_AIR          = 14                    ; jumping
 PS_LAND         = 16                    ; landing lag
+PS_DAZED        = 18                    ; lost the match, waiting to be wrecked
+PS_CINE         = 20                    ; driven by a wreck script
 
 ; Fighter tuning (x is 12.4 fixed point)
 MAX_HP          = 96

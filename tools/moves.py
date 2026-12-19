@@ -147,7 +147,27 @@ COMBOS = [
      ('WIDOWMAKER',         'RYYBX', ['CH_JAB', 'CH_JAB', 'CH_LAUNCH', 'CH_RISE'])],
 ]
 BUTTON_CODE = dict(Y=1, B=2, X=3, R=4)
-COMBO_NAMES = [c[0] for car in COMBOS for c in car] + ['COUNTER!']
+
+# Wrecks (the finishing move after the deciding round): three taps + button,
+# from the right range, while DEMOLISH IT! is up. Scripts live in src/fatality.s.
+FATALITIES = [
+    ('SIDE PIPE INFERNO',   ('F', 'D', 'F'), 'B', 'close'),   # 63 Stingray
+    ('FLAT TWELVE FURNACE', ('D', 'D', 'F'), 'Y', 'close'),   # Testarossa
+    ('SKY HIGH STAMPEDE',   ('B', 'B', 'F'), 'B', 'far'),     # Countach
+    ('HOOD HOP CRUSH',      ('F', 'B', 'F'), 'X', 'far'),     # 69 Charger
+    ('OUTATIME',            ('F', 'F', 'F'), 'B', 'far'),     # DeLorean
+    ('OVERSTEER OBLIVION',  ('B', 'D', 'B'), 'X', 'close'),   # 930 Turbo
+]
+FATAL_BLURB = [
+    'backs up, revs and nitro-rams the wreck into a rolling, exploding fireball',
+    'spins into the wreck like a grinder until it burns and blows',
+    'gores the wreck so high it leaves the screen, then it comes down in flames',
+    'hops onto the roof, crushes it flat, and the blast throws it clear',
+    'hits 88 MPH: three lightning strikes and the wreck is gone, leaving two fire trails',
+    'whips the tail out, sends the wreck cartwheeling off the road; boom, off camera',
+]
+COMBO_NAMES = [c[0] for car in COMBOS for c in car] + ['COUNTER!', 'DEMOLISH IT!', 'TOTALED!'] + \
+    [f[0] for f in FATALITIES]
 
 
 def msg_label(m):
@@ -224,6 +244,12 @@ def write_moves(path):
         out.append('        .word 0')
     out.append('ComboTable: .addr ' + ', '.join(f'ComboCar{c}' for c in range(len(COMBOS))))
     out.append('')
+    out.append('; wrecks: tap0, tap1, tap2, button, range (0 close / 1 far), script, name')
+    out.append('FatalTab:')
+    for car, (name, taps, btn, rng) in enumerate(FATALITIES):
+        t = ', '.join(d[x] for x in taps)
+        out.append(f'        .word {t}, JOY_{btn}, {0 if rng == "close" else 1}, .loword(FatalScript{car}), {msg_label(name)}')
+    out.append('')
     out.append('; CPU: each chain as an input macro, presses 12 frames apart (2 frames per step)')
     for car, combos in enumerate(COMBOS):
         for i, (name, btns, _) in enumerate(combos):
@@ -258,6 +284,10 @@ def controls_text():
         for i, (a, b, btn, x) in enumerate(sp):
             head = CAR_TITLES[car].replace("'", '') if i == 0 else ''
             lines.append(f'  {head:<13} {TAP[a] + ", " + TAP[b] + " + " + btn:<17} {SPECIAL_NAMES[x]}')
+    lines += ['', 'WRECKS (after the deciding round, while DEMOLISH IT! is up: three taps + button,',
+              '        from the right distance)']
+    for car, (name, taps, btn, rng) in enumerate(FATALITIES):
+        lines.append(f'  {CAR_TITLES[car].replace(chr(39), ""):<13} {", ".join(TAP[t] for t in taps) + " + " + btn:<21} {rng:<6} {name.title()}')
     lines += ['', 'CHAIN COMBOS (press in rhythm, each press while the last hit is landing;',
               '              the first press is the normal, nothing breaks a chain in time)']
     for car, combos in enumerate(COMBOS):
@@ -285,5 +315,8 @@ def site_cards():
         out.append('      <p class="sub">Chains</p>')
         for name, btns, _ in COMBOS[car]:
             out.append(f'      <div><kbd>{" ".join(btns)}</kbd>{name.title()}</div>')
+        fname, taps, btn, rng = FATALITIES[car]
+        out.append('      <p class="sub">Wreck</p>')
+        out.append(f'      <div><kbd>{"".join(ARROW[t] for t in taps)}{btn}</kbd>{fname.title()} ({rng})</div>')
         out.append('    </div>')
     return '\n'.join(out)
