@@ -191,9 +191,23 @@ BotDecide:
         lda     ActMacro,y
         beq     :+
         cmp     #1                      ; 1 = this car's back-motion special
-        bne     @mac
+        bne     @chain
         ldy     p_cari,x
         lda     BotBackMac,y
+        bra     @mac
+@chain: cmp     #2                      ; 2 = one of this car's chain combos
+        bne     @mac
+        lda     p_cari,x
+        asl
+        asl
+        sta     tmp0
+        jsr     Rand16
+        and     #3
+        asl
+        clc
+        adc     tmp0
+        tay
+        lda     BotChainTab,y
 @mac:   sta     bot_mp,x
         stz     bot_hold,x
         rts
@@ -238,15 +252,16 @@ A_DDX   = 10*2
 A_DUY   = 11*2
 A_IDLE  = 12*2
 A_JUMPF = 13*2
+A_CHAIN = 14*2
 ActInput:   .word JOY_RIGHT, JOY_LEFT, JOY_Y, JOY_B, JOY_X, JOY_L, JOY_R, JOY_A
-            .word 0, 0, 0, 0, 0, JOY_A | JOY_RIGHT
-ActHold:    .word 12, 10, 3, 3, 3, 3, 3, 3,   0, 0, 0, 0, 8, 8
+            .word 0, 0, 0, 0, 0, JOY_A | JOY_RIGHT, 0
+ActHold:    .word 12, 10, 3, 3, 3, 3, 3, 3,   0, 0, 0, 0, 8, 8, 0
 ActMacro:   .word 0, 0, 0, 0, 0, 0, 0, 0
-            .word .loword(MacFFB), 1, .loword(MacDDX), .loword(MacDUY), 0, 0
+            .word .loword(MacFFB), 1, .loword(MacDDX), .loword(MacDUY), 0, 0, 2
 
-BotClose:   .word A_SLAP, A_SLAP, A_SLAP, A_WHIP, A_WHIP, A_THROW, A_THROW, A_THROW
-            .word A_JUMP, A_BACK, A_BACK, A_DUY, A_BACKS, A_IDLE, A_WHIP, A_SLAP
-BotMid:     .word A_WALK, A_WALK, A_SLAP, A_WHIP, A_WHIP, A_NITRO, A_NITRO, A_FFB
+BotClose:   .word A_CHAIN, A_CHAIN, A_SLAP, A_WHIP, A_CHAIN, A_THROW, A_THROW, A_THROW
+            .word A_JUMP, A_BACK, A_BACK, A_DUY, A_BACKS, A_IDLE, A_CHAIN, A_SLAP
+BotMid:     .word A_WALK, A_WALK, A_CHAIN, A_WHIP, A_CHAIN, A_NITRO, A_NITRO, A_FFB
             .word A_FFB, A_BACKS, A_JUMPF, A_BLAST, A_DDX, A_JUMP, A_IDLE, A_WALK
 BotFar:     .word A_WALK, A_WALK, A_WALK, A_WALK, A_WALK, A_BLAST, A_BLAST, A_DDX
             .word A_NITRO, A_JUMPF, A_IDLE, A_WALK, A_WALK, A_FFB, A_BLAST, A_WALK

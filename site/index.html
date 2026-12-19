@@ -51,6 +51,7 @@
   .roster { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 16px; }
   .card { background: var(--surface); border-radius: 8px; padding: 6px 20px 16px; }
   .card div { font-size: 14px; color: var(--muted); margin: 7px 0; }
+  .card .sub { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 14px 0 4px; }
   .car { font-size: 12px; color: var(--text); margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 1px; }
   kbd {
     display: inline-block; min-width: 26px; text-align: center; margin-right: 8px;
@@ -108,37 +109,78 @@
     <div class="col">
       <h2>Every car</h2>
       <div><kbd>&darr;&uarr;Y</kbd>Hydro Slam</div>
-      <div><kbd>Y</kbd><kbd>B</kbd>Slap into Whip on contact</div>
-      <div>Then cancel into a special</div>
+      <div>Chains: press buttons in rhythm while each hit lands</div>
       <div><kbd>START</kbd>Title &rarr; pick a car &rarr; fight</div>
       <div>No pick before the countdown ends? The CPU drives. Play solo from either pad.</div>
     </div>
   </section>
-  <section class="roster" aria-label="Cars and their specials">
+  <section class="roster" aria-label="Cars, specials and chains">
     <div class="card"><p class="car">&rsquo;63 Stingray</p>
       <div><kbd>&rarr;&rarr;B</kbd>Big Block Charge</div>
-      <div><kbd>&larr;&larr;Y</kbd>Split-Window Slam</div>
-      <div><kbd>&darr;&darr;X</kbd>Side-Pipe Shotgun</div></div>
+      <div><kbd>&larr;&larr;Y</kbd>Split-Window Slam (3 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Side-Pipe Shotgun</div>
+      <div><kbd>&darr;&rarr;Y</kbd>Sting Back (counter stance)</div>
+      <div><kbd>&rarr;&larr;B</kbd>Fuel-Injected Flip (launcher)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>Y Y B</kbd>Stinger</div>
+      <div><kbd>Y B X B</kbd>Split Decision</div>
+      <div><kbd>B Y Y X R</kbd>Side Pipe Symphony</div>
+    </div>
     <div class="card"><p class="car">Testarossa</p>
-      <div><kbd>&rarr;&rarr;B</kbd>Flat-12 Tornado</div>
-      <div><kbd>&larr;&rarr;Y</kbd>Strake Razor</div>
-      <div><kbd>&darr;&darr;X</kbd>Rosso Inferno</div></div>
+      <div><kbd>&rarr;&rarr;B</kbd>Flat-12 Tornado (2 hits)</div>
+      <div><kbd>&larr;&rarr;Y</kbd>Strake Razor (2 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Rosso Inferno (beats projectiles)</div>
+      <div><kbd>&darr;&rarr;B</kbd>Prancing Leap (crosses over)</div>
+      <div><kbd>&larr;&larr;X</kbd>Rosso Rush (3 hits)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>B B Y</kbd>Flat Twelve</div>
+      <div><kbd>Y X Y R</kbd>Prancing Horse</div>
+      <div><kbd>R Y B Y X</kbd>Maranello Mauler</div>
+    </div>
     <div class="card"><p class="car">Countach</p>
-      <div><kbd>&rarr;&rarr;B</kbd>Wedge Rush</div>
-      <div><kbd>&larr;&rarr;Y</kbd>Scissor Guillotine</div>
-      <div><kbd>&darr;&darr;X</kbd>Toro Flame</div></div>
+      <div><kbd>&rarr;&rarr;B</kbd>Wedge Rush (2 hits)</div>
+      <div><kbd>&larr;&rarr;Y</kbd>Scissor Guillotine (3 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Toro Flame</div>
+      <div><kbd>&darr;&rarr;B</kbd>Bull Lift (launcher)</div>
+      <div><kbd>&larr;&darr;Y</kbd>V12 Howl (unblockable)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>Y Y Y</kbd>Wedge Work</div>
+      <div><kbd>B Y X R</kbd>Scissor Lift</div>
+      <div><kbd>Y B Y B R</kbd>Raging Bull</div>
+    </div>
     <div class="card"><p class="car">&rsquo;69 Charger</p>
       <div><kbd>&rarr;&rarr;B</kbd>Hemi Ram</div>
-      <div><kbd>&larr;&larr;Y</kbd>Burnout</div>
-      <div><kbd>&darr;&darr;X</kbd>Ramp Jump</div></div>
+      <div><kbd>&larr;&larr;Y</kbd>Burnout (4 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Ramp Jump</div>
+      <div><kbd>&darr;&larr;Y</kbd>Bulldog Counter (counter stance)</div>
+      <div><kbd>&darr;&rarr;X</kbd>Blower Bomb (beats projectiles)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>B Y B</kbd>Hemi Hook</div>
+      <div><kbd>Y Y X R</kbd>Burnout Blitz</div>
+      <div><kbd>R B Y X B</kbd>Big Block Beatdown</div>
+    </div>
     <div class="card"><p class="car">DeLorean</p>
-      <div><kbd>&rarr;&rarr;B</kbd>88 MPH</div>
-      <div><kbd>&larr;&larr;Y</kbd>Gullwing Slam</div>
-      <div><kbd>&darr;&darr;X</kbd>Plutonium Bolt</div></div>
+      <div><kbd>&rarr;&rarr;B</kbd>88 MPH (reappears behind)</div>
+      <div><kbd>&larr;&larr;Y</kbd>Gullwing Slam (2 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Plutonium Bolt</div>
+      <div><kbd>&darr;&rarr;X</kbd>1.21 Gigawatts (unblockable)</div>
+      <div><kbd>&rarr;&larr;B</kbd>Gullwing Glide (crosses over)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>Y B B</kbd>Gullwing Grind</div>
+      <div><kbd>B X Y R</kbd>Flux Capacitor</div>
+      <div><kbd>Y Y B X R</kbd>Time Circuit</div>
+    </div>
     <div class="card"><p class="car">930 Turbo</p>
       <div><kbd>&rarr;&rarr;B</kbd>Turbo Lag</div>
-      <div><kbd>&larr;&rarr;Y</kbd>Whale Tail</div>
-      <div><kbd>&darr;&darr;X</kbd>Wastegate</div></div>
+      <div><kbd>&larr;&rarr;Y</kbd>Whale Tail (2 hits)</div>
+      <div><kbd>&darr;&darr;X</kbd>Wastegate (beats projectiles)</div>
+      <div><kbd>&darr;&rarr;B</kbd>Lift-Off Oversteer (launcher)</div>
+      <div><kbd>&larr;&larr;X</kbd>Flat-Six Flurry (4 hits)</div>
+      <p class="sub">Chains</p>
+      <div><kbd>Y B Y</kbd>Whale Slap</div>
+      <div><kbd>B B X R</kbd>Flat Six Fury</div>
+      <div><kbd>R Y Y B X</kbd>Widowmaker</div>
+    </div>
   </section>
 
   <footer>

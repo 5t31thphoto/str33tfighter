@@ -12,6 +12,8 @@ import os
 import sys
 import math
 import numpy as np
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import moves  # noqa: E402
 from PIL import Image
 
 sys.path.insert(0, os.path.dirname(__file__))
@@ -20,6 +22,8 @@ from snesgfx import bgr555, hexrgb, encode_tile, tiles_and_map, map_bytes_64x32,
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..'))
 ASSETS = os.path.join(ROOT, 'assets')
 OUT = os.path.join(ROOT, 'data')
+os.makedirs(OUT, exist_ok=True)
+moves.write_moves(os.path.join(OUT, 'moves.inc'))
 os.makedirs(OUT, exist_ok=True)
 
 inc = []          # lines for gen.inc (tables)
@@ -190,7 +194,7 @@ def text_row(msg):
 
 MESSAGES = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3',
             'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + \
-           [f'{n} HIT COMBO' for n in range(2, 10)] + ['PRESS ANY BUTTON']
+           [f'{n} HIT COMBO' for n in range(2, 10)] + ['PRESS ANY BUTTON'] + moves.COMBO_NAMES
 inc.append('.segment "RODATA"')
 for i, m in enumerate(MESSAGES):
     name = 'MSG_' + (m.replace(' ', '_').replace('!', '').replace('.', '') or 'BLANK')

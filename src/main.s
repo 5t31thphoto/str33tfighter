@@ -196,6 +196,23 @@ car_fx1:        .res 2
 car_fx2:        .res 2
 car_fy:         .res 2
 p_bot:          .res 4          ; 1 = CPU drives this car
+p_cseq:         .res 4          ; chain buttons so far (3 bits per press)
+p_cstep:        .res 4          ; presses in the current chain (0 = not chaining)
+p_cname:        .res 4          ; name message once the chain is complete
+p_conf:         .res 4          ; current move has hit (chain may continue)
+p_buf:          .res 4          ; last attack button code pressed
+p_buf_t:        .res 4          ; ... and when
+p_buf2:         .res 4          ; one more queued press
+p_buf2_t:       .res 4
+p_counter:      .res 4          ; in a counter stance this frame
+p_shake:        .res 4          ; hit-shake frames left (victim)
+p_proj_ub:      .res 4          ; projectile is unblockable
+hitstop:        .res 2          ; impact freeze frames
+name_timer:     .res 2          ; combo name / COUNTER! on row 11
+spark_big:      .res 2
+f_flags:        .res 2
+f_unblock:      .res 2
+f_melee:        .res 2
 p_dmg:          .res 4          ; damage level 0..2
 p_palbank:      .res 4          ; bank of p_palsrc
 bot_hold:       .res 4          ; frames left on the bot's current input

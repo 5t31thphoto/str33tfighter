@@ -121,6 +121,13 @@ K_NITRO         = 6
 K_THROW         = 8
 K_TELE          = 10                    ; vanish, reappear behind, then a melee hit
 
+; Move flags (MvFlags, tools/moves.py)
+F_JUGGLE        = 1                     ; can hit a tumbling / airborne car
+F_LAUNCH        = 2                     ; sends a grounded car up into a tumble
+F_UNBLOCK       = 4
+F_FINISH        = 8                     ; chain finisher: full push, big freeze
+F_COUNTER       = 16                    ; active frames are a counter stance
+
 AIRBORNE_LIFT   = 16                    ; lift above which ground hits whiff
 PROJ_SPEED      = 5
 PROJ_DAMAGE     = 9
@@ -135,6 +142,7 @@ OBJ_PRIO0       = $00
 OBJ_PRIO2       = $20
 OBJ_PRIO3       = $30
 OBJ_HFLIP       = $40
+OBJ_VFLIP       = $80
 OBJ_PAL_P1      = 0 << 1
 OBJ_PAL_P2      = 1 << 1
 OBJ_PAL_MISC    = 2 << 1

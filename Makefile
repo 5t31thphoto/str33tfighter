@@ -9,14 +9,14 @@ src             := src/main.s
 src_smp         = $(nothing)
 src_gsu         = $(nothing)
 smp_overlays    := Audio            # SPC700 sound driver -> Audio.bin
-headers         := $(wildcard src/*.i src/*.s Audio/*.inc) data/gen.inc data/gen_const.inc data/banks.inc
-derived_files   := data/gen.inc data/gen_const.inc data/banks.inc
+headers         := $(wildcard src/*.i src/*.s Audio/*.inc) data/gen.inc data/gen_const.inc data/banks.inc data/moves.inc
+derived_files   := data/gen.inc data/gen_const.inc data/banks.inc data/moves.inc
 clean_dirs      := data
 
-assets          := $(shell find assets -name '*.png' -o -name '*.bin' -o -name '*.txt') tools/build_assets.py tools/snesgfx.py
+assets          := $(shell find assets -name '*.png' -o -name '*.bin' -o -name '*.txt') tools/build_assets.py tools/snesgfx.py tools/moves.py
 
 include $(libsfx_dir)/libSFX.make
 
 # Generated tables, palettes, tiles and bank layout
-data/gen.inc data/gen_const.inc data/banks.inc &: $(assets)
+data/gen.inc data/gen_const.inc data/banks.inc data/moves.inc &: $(assets)
 	python3 tools/build_assets.py

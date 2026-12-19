@@ -1,6 +1,6 @@
 ; Str33t Fighter - fight layer: match/round flow, player state machine,
-; moves, motion specials, cancels/combos, jumping + air moves, projectiles,
-; throws, push boxes.
+; moves, motion specials, chain combos, jumping + air moves, projectiles,
+; throws, counters, hitstop, push boxes.
 ;
 ; GROUND                                 AIR (after a jump)
 ;   A / Up  Jump                           L / R  Barrel Roll left / right
@@ -10,27 +10,11 @@
 ;   L  Brake Check    (throw, beats block) Left/Right  drift
 ;   R  Nitro Ram      (fast lunge)
 ;   Hold back = block.
-; MOTION SPECIALS (taps relative to facing, then the button)
-;   both cars:   Down, Up + Y      Hydro Slam
-;   Stingray:    Fwd, Fwd + B      Big Block Charge
-;                Back, Back + Y    Split-Window Slam (3 hits)
-;                Down, Down + X    Side-Pipe Shotgun
-;   Testarossa:  Fwd, Fwd + B      Flat-12 Tornado (2 hits)
-;                Back, Fwd + Y     Strake Razor (2 hits)
-;                Down, Down + X    Rosso Inferno (beats other projectiles)
-;   Countach:    Fwd, Fwd + B      Wedge Rush (2 hits)
-;                Back, Fwd + Y     Scissor Guillotine (3 hits)
-;                Down, Down + X    Toro Flame
-;   69 Charger:  Fwd, Fwd + B      Hemi Ram (slow, huge)
-;                Back, Back + Y    Burnout (4 hits)
-;                Down, Down + X    Ramp Jump
-;   DeLorean:    Fwd, Fwd + B      88 MPH (vanishes, reappears behind)
-;                Back, Back + Y    Gullwing Slam (2 hits)
-;                Down, Down + X    Plutonium Bolt (fast)
-;   930 Turbo:   Fwd, Fwd + B      Turbo Lag (slow start, huge)
-;                Back, Fwd + Y     Whale Tail (rolling, 2 hits)
-;                Down, Down + X    Wastegate (beats other projectiles)
-; CANCELS (on contact): Door Slap -> Handbrake Whip or special; Whip -> special
+; MOTION SPECIALS (two taps relative to facing, then a button): five per car,
+; each car's own, plus Down, Up + Y Hydro Slam for everyone. See tools/moves.py.
+; CHAIN COMBOS (button sequences, per car, see tools/moves.py): the first press
+; is the normal; each next press while the last hit is connecting cancels into
+; the next chain hit. The opponent never leaves hitstun, so it can't be broken.
 
 DIR_B           = 1
 DIR_F           = 2
@@ -38,32 +22,11 @@ DIR_U           = 3
 DIR_D           = 4
 MOTION_GAP      = 16                    ; max frames between the two taps
 MOTION_BUTTON   = 12                    ; max frames from last tap to the button
-CANCEL_GRACE    = 6                     ; frames after the active window that still cancel
 
-MOVE_DOOR       = 0
-MOVE_WHIP       = 2                     ; B: handbrake, swing the tail into the opponent
-MOVE_BLAST      = 4
-MOVE_NITRO      = 6
-MOVE_THROW      = 8
-MOVE_HYDRO      = 10
-MOVE_BIGBLOCK   = 12
-MOVE_SPLIT      = 14
-MOVE_SHOTGUN    = 16
-MOVE_TORNADO    = 18
-MOVE_RAZOR      = 20
-MOVE_INFERNO    = 22
-MOVE_WEDGE      = 24
-MOVE_SCISSOR    = 26
-MOVE_TORO       = 28
-MOVE_HEMI       = 30
-MOVE_BURNOUT    = 32
-MOVE_RAMP       = 34
-MOVE_FLUX       = 36
-MOVE_GULLWING   = 38
-MOVE_PLUTONIUM  = 40
-MOVE_TURBOLAG   = 42
-MOVE_WHALETAIL  = 44
-MOVE_WASTEGATE  = 46
+LINK_BUFFER     = 12                    ; a chain press counts this many frames early
+LINK_GRACE      = 8                     ; ... and this long after the active window
+COUNTER_DMG     = 14
+
 TELE_DIST       = 96 << 4               ; 88 MPH: reappear this far behind the opponent
 
 ; Jump and air moves
@@ -79,74 +42,7 @@ LAND_LAG        = 3
 DIVE_LAG        = 12
 
 ;-------------------------------------------------------------------------------
-; Move data, indexed by move id.
-;              door whip blst nitr thrw hydr bigb splt shot torn razr infr | wedg scis toro hemi burn ramp flux gull plut tlag whal wast
-MvStartup:  .word  4,   5,  10,   3,   4,   4,   4,   4,   6,   6,   3,  14,    4,   6,   8,  10,   5,   6,  16,   5,   6,  14,   5,  12
-MvActive:   .word  6,   6,   6,  14,   3,  23,  16,  22,   4,  21,  10,   6,   18,  18,   6,  16,  24,  21,   6,  14,   4,  12,  22,   6
-MvRecover:  .word 12,  14,  18,  18,  22,  12,  20,  16,  16,  12,  16,  22,   18,  16,  18,  22,  16,  14,  16,  14,  18,  16,  14,  20
-MvDamage:   .word  8,  11,   9,  13,  14,  14,  16,   5,  12,   9,   7,  15,    8,   6,  11,  18,   4,  15,  13,   8,   8,  17,   7,  13
-MvReach:    .word 108, 104,  0, 100, 100, 104, 100, 110,   0, 112, 104,   0,  104, 108,   0, 100, 112, 104, 112, 108,   0, 104, 108,   0
-MvDash:     .word  0,  24,   0,  96,   0,  40, 112,   8,   0,  48,  80,   0,  104,  16,   0, 120,   0,  56,   0,  24,   0, 128,  40,   0
-MvStun:     .word 16,  20,  18,  22,  16,  24,  26,  12,  20,  18,  14,  24,   20,  14,  20,  28,  10,  24,  22,  18,  16,  26,  16,  24
-MvKnock:    .word 40,  64,  40,  72,  64,  64,  88,  24,  56,  56,  48,  64,   56,  32,  48,  96,  20,  72,  64,  40,  36,  88,  48,  64
-MvFrame:    .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; startup
-            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
-            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_BRAKE, FR_WHIP1, FR_LEAN
-            .word FR_BRAKE, FR_IDLE, FR_BRAKE, FR_BRAKE, FR_IDLE, FR_BRAKE
-MvFrameA:   .word FR_IDLE, FR_WHIP2, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; active
-            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
-            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_LEAN, FR_WHIP2, FR_IDLE
-            .word FR_WHIP2, FR_IDLE, FR_BRAKE, FR_LEAN, FR_IDLE, FR_BRAKE
-MvFrameR:   .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; recovery
-            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
-            .word FR_IDLE, FR_IDLE, FR_BRAKE, FR_IDLE, FR_WHIP1, FR_BRAKE
-            .word FR_WHIP1, FR_IDLE, FR_BRAKE, FR_IDLE, FR_IDLE, FR_BRAKE
-MvDoor:     .word  1,   0,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0,    0,   1,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0
-MvKind:     .word K_MELEE, K_MELEE, K_BLAST, K_NITRO, K_THROW, K_AIR
-            .word K_NITRO, K_MELEE, K_BLAST, K_AIR, K_MELEE, K_BLAST
-            .word K_NITRO, K_MELEE, K_BLAST, K_NITRO, K_MELEE, K_AIR
-            .word K_TELE, K_MELEE, K_BLAST, K_NITRO, K_AIR, K_BLAST
-MvHits:     .word  1,   1,   1,   1,   1,   1,   1,   3,   1,   2,   2,   1,    2,   3,   1,   1,   4,   1,   1,   2,   1,   1,   2,   1
-MvGap:      .word  0,   0,   0,   0,   0,   0,   0,   7,   0,   9,   5,   0,    8,   6,   0,   0,   6,   0,   0,   7,   0,   0,   9,   0
-MvSpin:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   0,   0,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,   0
-MvPSpeed:   .word  0,   0,   5,   0,   0,   0,   0,   0,   8,   0,   0,   3,    0,   0,   7,   0,   0,   0,   0,   0,   9,   0,   0,   4
-MvPLife:    .word  0,   0,  60,   0,   0,   0,   0,   0,  14,   0,   0,  90,    0,   0,  40,   0,   0,   0,   0,   0,  30,   0,   0,  80
-MvPBig:     .word  0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   1
-MvCancel:   .word  1,   2,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,    0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0,   0
-; K_AIR moves must have startup + active = 27 (LiftTab length).
-
-; Specials per car: tap1, tap2, button, move.  0 terminates.
-SpecCar0:   .word DIR_F, DIR_F, JOY_B, MOVE_BIGBLOCK        ; 63 Stingray
-            .word DIR_B, DIR_B, JOY_Y, MOVE_SPLIT
-            .word DIR_D, DIR_D, JOY_X, MOVE_SHOTGUN
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecCar1:   .word DIR_F, DIR_F, JOY_B, MOVE_TORNADO         ; Testarossa
-            .word DIR_B, DIR_F, JOY_Y, MOVE_RAZOR
-            .word DIR_D, DIR_D, JOY_X, MOVE_INFERNO
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecCar2:   .word DIR_F, DIR_F, JOY_B, MOVE_WEDGE           ; Countach
-            .word DIR_B, DIR_F, JOY_Y, MOVE_SCISSOR
-            .word DIR_D, DIR_D, JOY_X, MOVE_TORO
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecCar3:   .word DIR_F, DIR_F, JOY_B, MOVE_HEMI            ; 69 Charger
-            .word DIR_B, DIR_B, JOY_Y, MOVE_BURNOUT
-            .word DIR_D, DIR_D, JOY_X, MOVE_RAMP
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecCar4:   .word DIR_F, DIR_F, JOY_B, MOVE_FLUX            ; DeLorean
-            .word DIR_B, DIR_B, JOY_Y, MOVE_GULLWING
-            .word DIR_D, DIR_D, JOY_X, MOVE_PLUTONIUM
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecCar5:   .word DIR_F, DIR_F, JOY_B, MOVE_TURBOLAG        ; 930 Turbo
-            .word DIR_B, DIR_F, JOY_Y, MOVE_WHALETAIL
-            .word DIR_D, DIR_D, JOY_X, MOVE_WASTEGATE
-            .word DIR_D, DIR_U, JOY_Y, MOVE_HYDRO
-            .word 0
-SpecTable:  .addr SpecCar0, SpecCar1, SpecCar2, SpecCar3, SpecCar4, SpecCar5
+.include "data/moves.inc"
 
 RollFrameOfT:
 .repeat 28, I
@@ -221,6 +117,15 @@ ResetPlayers:
         stz     p_proj_on,x
         stz     p_air,x
         stz     p_airmove,x
+        stz     p_cstep,x
+        stz     p_cseq,x
+        stz     p_cname,x
+        stz     p_conf,x
+        stz     p_buf,x
+        stz     p_buf2,x
+        stz     p_counter,x
+        stz     p_shake,x
+        stz     p_hide,x
         lda     p_facing,x
         sta     p_vflip,x
         lda     #MAX_HP
@@ -233,6 +138,12 @@ ResetPlayers:
         inx
         cpx     #4
         bne     :-
+        stz     hitstop
+        stz     name_timer
+        stz     spark_big
+        stz     f_melee
+        stz     f_unblock
+        stz     f_flags
         rts
 
 ;-------------------------------------------------------------------------------
@@ -282,7 +193,13 @@ StIntro:
 
 StFight:
         RW_assume a16i16
-        lda     combo_timer             ; combo counter fades out
+        lda     name_timer              ; combo name / COUNTER! fades out
+        beq     :+
+        dec     name_timer
+        bne     :+
+        lda     #MSG_BLANK
+        jsr     SetText11
+:       lda     combo_timer             ; combo counter fades out
         beq     :+
         dec     combo_timer
         bne     :+
@@ -396,7 +313,26 @@ CarPalSrc:
 ;-------------------------------------------------------------------------------
 PlayersUpdate:
         RW_assume a16i16
+        lda     hitstop                 ; impact freeze: cars and shots hold still
+        beq     @run
+        dec     hitstop
         ldx     #0
+        jsr     @frozen
+        ldx     #2
+@frozen:
+        lda     p_shake,x
+        beq     :+
+        dec     p_shake,x
+:       inc     p_buf_t,x               ; buffered chain presses don't age while frozen
+        inc     p_buf2_t,x
+        lda     input_on
+        beq     :+
+        lda     joy_trig,x
+        jsr     ButtonCode
+        beq     :+
+        jsr     BufPress
+:       rts
+@run:   ldx     #0
         jsr     PlayerUpdate
         ldx     #2
         jsr     PlayerUpdate
@@ -422,7 +358,11 @@ PlayerUpdate:
 :       lda     p_flash,x
         beq     :+
         dec     p_flash,x
-:       stz     p_flames,x
+:       lda     p_shake,x
+        beq     :+
+        dec     p_shake,x
+:       stz     p_counter,x
+        stz     p_flames,x
         stz     p_smoke,x
         lda     p_facing,x              ; sprite mirror follows facing unless a move overrides
         sta     p_vflip,x
@@ -585,6 +525,115 @@ CheckSpecials:
 @none:  clc
         rts
 
+; a = buttons pressed this frame -> chain button code (Y 1, B 2, X 3, R 4), 0 none.
+ButtonCode:
+        RW_assume a16i16
+        bit     #JOY_Y
+        beq     :+
+        lda     #1
+        rts
+:       bit     #JOY_B
+        beq     :+
+        lda     #2
+        rts
+:       bit     #JOY_X
+        beq     :+
+        lda     #3
+        rts
+:       and     #JOY_R
+        beq     :+
+        lda     #4
+:       rts
+
+; Queue a chain press (a = code): two deep, first come first served, a stale
+; press (older than LINK_BUFFER) is replaced.
+BufPress:
+        RW_assume a16i16
+        pha
+        lda     p_buf,x
+        beq     @one
+        lda     frame_count
+        sec
+        sbc     p_buf_t,x
+        cmp     #LINK_BUFFER + 1
+        bcs     @one
+        lda     p_buf2,x
+        bne     @drop
+        pla
+        sta     p_buf2,x
+        lda     frame_count
+        sta     p_buf2_t,x
+        rts
+@one:   pla
+        sta     p_buf,x
+        lda     frame_count
+        sta     p_buf_t,x
+        rts
+@drop:  pla
+        rts
+
+; Does p_buf continue one of this car's chains? Out: carry set, a = next move,
+; chain state advanced (p_cseq, p_cstep, and p_cname when the chain completes).
+; Entries: length, packed buttons, name, moves for presses 2..5 (14 bytes).
+ChainNext:
+        RW_assume a16i16
+        lda     p_buf,x                 ; candidate = seq | code << (3 * step)
+        ldy     p_cstep,x
+:       dey
+        bmi     :+
+        asl
+        asl
+        asl
+        bra     :-
+:       ora     p_cseq,x
+        sta     f_tmp
+        lda     p_cstep,x               ; mask covers presses 1..step+1
+        asl
+        tay
+        lda     ChainMask,y
+        sta     f_reach
+        ldy     p_cari,x
+        lda     ComboTable,y
+        tay
+@entry: lda     a:0,y                   ; length (0 = end of list)
+        beq     @none
+        dec     a
+        cmp     p_cstep,x               ; must have a press number step+1
+        bcc     @next
+        lda     a:2,y
+        eor     f_tmp
+        and     f_reach
+        bne     @next
+        lda     f_tmp                   ; match
+        sta     p_cseq,x
+        sty     f_dmg                   ; entry address (scratch)
+        lda     p_cstep,x               ; move for press step+1 at +4 + step*2
+        asl
+        clc
+        adc     f_dmg
+        tay
+        lda     a:4,y
+        sta     f_stun                  ; (scratch)
+        inc     p_cstep,x
+        ldy     f_dmg
+        lda     a:0,y
+        cmp     p_cstep,x
+        bne     :+
+        lda     a:4,y                   ; last press: remember the chain's name
+        sta     p_cname,x
+:       lda     f_stun
+        sec
+        rts
+@next:  tya
+        clc
+        adc     #14
+        tay
+        bra     @entry
+@none:  clc
+        rts
+
+ChainMask:      .word $0007, $003F, $01FF, $0FFF, $7FFF, $7FFF
+
 ;-------------------------------------------------------------------------------
 PsIdle:
         RW_assume a16i16
@@ -598,19 +647,39 @@ PsIdle:
         sta     p_facing,x
 :       lda     p_facing,x
         sta     p_vflip,x
-        ; lateral movement
-        stz     p_vx,x
+        ; lateral movement: ease toward the walk speed (or a stop)
+        stz     f_tmp
         lda     f_cont
         and     #JOY_RIGHT
         beq     :+
         lda     #WALK_SPEED
-        sta     p_vx,x
+        sta     f_tmp
 :       lda     f_cont
         and     #JOY_LEFT
         beq     :+
-        lda     p_vx,x
+        lda     f_tmp
         sec
         sbc     #WALK_SPEED
+        sta     f_tmp
+:       lda     f_tmp                   ; vx += (target - vx) / 4
+        sec
+        sbc     p_vx,x
+        cmp     #$8000
+        ror
+        cmp     #$8000
+        ror
+        clc
+        adc     p_vx,x
+        sta     p_vx,x
+        cmp     f_tmp                   ; close enough: settle exactly
+        beq     :+
+        sec
+        sbc     f_tmp
+        clc
+        adc     #3
+        cmp     #7
+        bcs     :+
+        lda     f_tmp
         sta     p_vx,x
 :       ; block = holding away from the opponent
         stz     p_block,x
@@ -641,12 +710,14 @@ PsIdle:
         jmp     StartJump
 :       bit     #JOY_Y
         beq     :+
-        lda     #MOVE_DOOR
-        jmp     StartMove
+        lda     #1                      ; chain starters: Y, B, R
+        ldy     #MOVE_DOOR
+        jmp     StartNormal
 :       bit     #JOY_B
         beq     :+
-        lda     #MOVE_WHIP
-        jmp     StartMove
+        lda     #2
+        ldy     #MOVE_WHIP
+        jmp     StartNormal
 :       bit     #JOY_X
         beq     :+
         lda     p_proj_on,x             ; one projectile on screen per car
@@ -657,8 +728,9 @@ PsIdle:
         lda     f_trig
 :       bit     #JOY_R
         beq     :+
-        lda     #MOVE_NITRO
-        jmp     StartMove
+        lda     #4
+        ldy     #MOVE_NITRO
+        jmp     StartNormal
 :       bit     #JOY_L
         beq     :+
         lda     #MOVE_THROW
@@ -677,8 +749,34 @@ PsIdle:
 :       jmp     StartJump
 @out:   rts
 
+; A normal that may begin a chain: a = button code, y = move.
+StartNormal:
+        RW_assume a16i16
+        stz     p_buf2,x
+        sta     p_cseq,x
+        lda     #1
+        sta     p_cstep,x
+        stz     p_cname,x
+        tya
+        bra     StartLink
+
+; Any move outside a chain (specials, throws, blasts).
 StartMove:
         RW_assume a16i16
+        stz     p_buf2,x
+        stz     p_cstep,x
+        stz     p_cseq,x
+        stz     p_cname,x
+; Next hit of a chain (chain state already advanced). a = move.
+StartLink:
+        stz     p_conf,x
+        pha                             ; the queued press (if any) is next
+        lda     p_buf2,x
+        sta     p_buf,x
+        lda     p_buf2_t,x
+        sta     p_buf_t,x
+        stz     p_buf2,x
+        pla
         sta     p_move,x
         lda     #PS_ATTACK
         sta     p_state,x
@@ -738,36 +836,43 @@ PsAttack:
         lda     MvKind,y
         sta     f_kind
 
-        ; ---- cancels: on contact (hit or block), within the window
-        lda     p_hits,x
+        ; ---- chain: remember the latest attack press
+        lda     f_trig
+        jsr     ButtonCode
+        beq     :+
+        jsr     BufPress
+:       ; ---- chain link: last hit connected + a fresh press that continues
+        ; one of this car's combos -> cancel straight into the next chain hit
+        lda     p_conf,x
         beq     @nocancel
-        lda     MvCancel,y
+        lda     p_cstep,x
         beq     @nocancel
+        lda     p_buf,x
+        beq     @nocancel
+        lda     frame_count
+        sec
+        sbc     p_buf_t,x
+        cmp     #LINK_BUFFER + 1
+        bcs     @nocancel
         lda     f_end2
         clc
-        adc     #CANCEL_GRACE
+        adc     #LINK_GRACE
         cmp     p_timer,x
         bcc     @nocancel
-        jsr     CheckSpecials
-        bcc     :+
-        jmp     StartMove
-:       ldy     p_move,x
-        lda     MvCancel,y
-        cmp     #1
-        bne     @nocancel
-        lda     f_trig                  ; light chains into the whip
-        and     #JOY_B
-        beq     @nocancel
-        lda     #MOVE_WHIP
-        jmp     StartMove
+        jsr     ChainNext
+        bcc     @nocancel
+        jmp     StartLink
 @nocancel:
         ldy     p_move,x
 
-        ; ---- velocity: dash toward the opponent during startup + active
-        stz     p_vx,x
+        ; ---- velocity: dash toward the opponent during startup + active,
+        ; then ease out through recovery
         lda     f_phase
         cmp     #2
-        bcs     :++
+        bcc     :+
+        jsr     Friction
+        bra     :+++
+:       stz     p_vx,x
         lda     MvDash,y
         ldy     p_facing,x
         beq     :+
@@ -881,7 +986,13 @@ PsAttack:
         cmp     #1
         bne     @out
         ldy     p_move,x
-        lda     f_kind
+        lda     MvFlags,y               ; counter stance: any melee hit is turned back
+        and     #F_COUNTER
+        beq     :+
+        lda     #1
+        sta     p_counter,x
+        rts
+:       lda     f_kind
         cmp     #K_BLAST
         bne     :+
         lda     p_hits,x
@@ -1231,18 +1342,27 @@ InReach:
 ; Melee contact attempt during active frames.
 TryHit:
         RW_assume a16i16
+        ldy     p_move,x
+        lda     MvFlags,y
+        sta     f_flags
         ldy     f_opp
         lda     p_state,y
         cmp     #PS_KO
-        beq     @miss
+        bne     :+
+        rts
+:       lda     f_flags                 ; chain hits juggle a tumbling car
+        and     #F_JUGGLE
+        bne     :+
+        lda     p_state,y
         cmp     #PS_THROWN
-        beq     @miss
+        beq     @miss2
         lda     f_kind                  ; ground attacks pass under airborne cars
         cmp     #K_AIR
         beq     :+
         lda     p_lift,y
         cmp     #AIRBORNE_LIFT + 1
-        bcs     @miss
+        bcc     :+
+@miss2: rts
 :       lda     p_facing,x
         sta     f_face
         phy
@@ -1261,10 +1381,35 @@ TryHit:
         sta     f_dmg
         lda     MvStun,y
         sta     f_stun
+        lda     p_cname,x               ; the hit that completes a chain lands
+        beq     :+                      ; like a finisher
+        lda     f_flags
+        ora     #F_FINISH
+        sta     f_flags
+:       ldy     p_move,x
         lda     MvKnock,y
-        jsr     SignByFacing
+        ldy     p_cstep,x               ; inside a chain (not its finisher) the
+        beq     @kn                     ; push is small so the next hit reaches
+        pha
+        lda     f_flags
+        and     #F_FINISH
+        bne     @fin
+        pla
+        lsr
+        lsr
+        bra     @kn
+@fin:   pla                             ; finisher: sends them well away
+        cmp     #64
+        bcs     @kn
+        lda     #64
+@kn:    jsr     SignByFacing
         sta     f_knock
         stz     f_mode
+        lda     f_flags
+        and     #F_UNBLOCK
+        sta     f_unblock
+        lda     #1
+        sta     f_melee
         ldy     f_opp
         jmp     ApplyHit
 @miss:  rts
@@ -1302,6 +1447,9 @@ TryThrow:
         sta     f_knock
         lda     #1
         sta     f_mode
+        stz     f_flags
+        stz     f_unblock
+        stz     f_melee
         ldy     f_opp
         jmp     ApplyHit
 @whiff: rts
@@ -1325,6 +1473,54 @@ SignByFacing:
 ; Airborne defenders are knocked out of the air (tumble like a throw).
 ApplyHit:
         RW_assume a16i16
+        phx                             ; a counter swaps x/y inside: keep the caller's x
+        jsr     ApplyHitCore
+        plx
+        stz     f_melee                 ; hit flags are per hit
+        stz     f_unblock
+        stz     f_flags
+        rts
+
+ApplyHitCore:
+        RW_assume a16i16
+        ; counter stance: the defender turns a melee hit straight back
+        lda     f_melee
+        beq     @nocounter
+        lda     p_counter,y
+        beq     @nocounter
+        lda     #0
+        sta     p_counter,y
+        sta     f_melee
+        phy                             ; roles swap: x = counterer, y = attacker
+        txa
+        tay
+        plx
+        phy                             ; counterer jumps to its recovery pose
+        ldy     p_move,x
+        lda     MvStartup,y
+        clc
+        adc     MvActive,y
+        sta     p_timer,x
+        ply
+        lda     #COUNTER_DMG
+        sta     f_dmg
+        lda     #26
+        sta     f_stun
+        lda     #88
+        jsr     SignByFacing
+        sta     f_knock
+        stz     f_mode
+        lda     #1
+        sta     f_unblock
+        lda     #F_FINISH               ; lands like a finisher
+        sta     f_flags
+        lda     #MSG_COUNTER
+        phy
+        jsr     SetText11
+        ply
+        lda     #60
+        sta     name_timer
+@nocounter:
         ; spark between the cars
         lda     p_x,x
         clc
@@ -1341,10 +1537,13 @@ ApplyHit:
         sta     spark_y
         lda     #8
         sta     spark_t
+        stz     spark_big
 
         lda     p_state,y
         sta     f_was
         lda     f_mode
+        bne     @hurt
+        lda     f_unblock
         bne     @hurt
         lda     f_was
         cmp     #PS_BLOCK
@@ -1356,6 +1555,9 @@ ApplyHit:
 @blocked:
         lda     #SFX_CLANK
         jsr     PlaySfx
+        lda     #4                      ; small freeze on block
+        sta     hitstop
+        sta     p_shake,y
         lda     #PS_BLOCK
         sta     p_state,y
         lda     f_stun
@@ -1383,6 +1585,32 @@ ApplyHit:
 @hurt:  ; combo counter: hits landing on a reeling car keep the combo going
         lda     #SFX_HIT
         jsr     PlaySfx
+        lda     #1                      ; hit confirmed: the attacker may chain
+        sta     p_conf,x
+        lda     #5                      ; impact freeze, bigger for bigger hits
+        sta     f_tmp
+        lda     f_dmg
+        cmp     #8
+        bcc     :+
+        lda     #7
+        sta     f_tmp
+:       lda     f_dmg
+        cmp     #12
+        bcc     :+
+        lda     #10
+        sta     f_tmp
+        lda     #1
+        sta     spark_big
+:       lda     f_flags
+        and     #F_FINISH
+        beq     :+
+        lda     #14
+        sta     f_tmp
+        lda     #1
+        sta     spark_big
+:       lda     f_tmp
+        sta     hitstop
+        sta     p_shake,y
         lda     f_was
         cmp     #PS_HIT
         beq     :+
@@ -1399,6 +1627,9 @@ ApplyHit:
         sta     p_hits,y
         lda     f_mode
         bne     @tumble
+        lda     f_flags                 ; launcher: up into a full tumble arc
+        and     #F_LAUNCH
+        bne     @tumble
         lda     p_lift,y
         beq     @reel
         lda     #14                     ; knocked out of the air: start mid-arc
@@ -1412,7 +1643,7 @@ ApplyHit:
         sta     p_stun,y
         lda     f_knock
         sta     p_vx,y
-        lda     #6
+        lda     #2
         sta     p_flash,y
         lda     #DOOR_NONE
         sta     p_door,y
@@ -1443,6 +1674,9 @@ ApplyHit:
         sta     p_air,x
         stx     winner
         inc     p_wins,x
+        lda     #20                     ; the knockout blow hangs in the air
+        sta     hitstop
+        sta     p_shake,y
         lda     #GS_KO
         sta     game_state
         stz     game_timer
@@ -1450,7 +1684,15 @@ ApplyHit:
 
 ShowCombo:
         RW_assume a16i16
-        lda     p_combo,x
+        lda     p_cname,x               ; completed chain: its name on the big row
+        beq     :+
+        phy
+        jsr     SetText11
+        ply
+        lda     #90
+        sta     name_timer
+        stz     p_cname,x
+:       lda     p_combo,x
         cmp     #2
         bcc     @out
         cmp     #9
@@ -1490,6 +1732,9 @@ SpawnProjectile:
         sta     p_proj_knock,x
         lda     MvPBig,y
         sta     p_proj_big,x
+        lda     MvFlags,y
+        and     #F_UNBLOCK
+        sta     p_proj_ub,x
         lda     p_lift,x                ; fired from the air: stays at that height
         sta     p_proj_lift,x
         lda     #PROJ_PIPE_X
@@ -1601,6 +1846,10 @@ UpdateProjectiles:
         lda     p_proj_knock,x
         sta     f_knock
         stz     f_mode
+        stz     f_melee
+        stz     f_flags
+        lda     p_proj_ub,x
+        sta     f_unblock
         sty     f_opp
         phx
         jsr     ApplyHit
@@ -1636,22 +1885,35 @@ PsThrown:
         inc     p_timer,x
         lda     p_timer,x
         cmp     #27
-        bcc     :+
-        stz     p_lift,x
+        bcc     @arc
+        cmp     #27 + 7                 ; hits the road, bounces once
+        bcs     @land
+        sec
+        sbc     #27
+        asl
+        tay
+        lda     BounceTab,y
+        sta     p_lift,x
+        lda     #FR_HIT
+        sta     p_frame,x
+        jmp     Friction
+@land:  stz     p_lift,x
         lda     #PS_HIT
         sta     p_state,x
-        lda     #16
+        lda     #14
         sta     p_stun,x
         lda     #FR_HIT
         sta     p_frame,x
         rts
-:       asl
+@arc:   asl
         tay
         lda     LiftTab,y
         sta     p_lift,x
         lda     ThrownFrameOfT,y
         sta     p_frame,x
         rts
+
+BounceTab:      .word 0, 3, 5, 6, 5, 3, 0
 
 PsKO:
         RW_assume a16i16

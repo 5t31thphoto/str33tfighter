@@ -227,7 +227,18 @@ DrawCar:
         sec
         sbc     #48
         sta     car_left
-        lda     #CAR_GROUND - 87
+        lda     p_shake,x               ; hit: rattle sideways during the freeze
+        beq     :++
+        lda     frame_count
+        and     #1
+        beq     :+
+        lda     #4
+:       dec     a
+        dec     a
+        clc
+        adc     car_left
+        sta     car_left
+:       lda     #CAR_GROUND - 87
         sec
         sbc     p_lift,x
         clc
@@ -585,6 +596,32 @@ DrawSpark:
         sbc     #8
         sta     oam_y
         stz     oam_big
+        jsr     OamAdd
+        lda     spark_big               ; heavy hits: a burst of three
+        beq     :+
+        lda     oam_attr
+        eor     #OBJ_HFLIP << 8
+        sta     oam_attr
+        lda     oam_x
+        clc
+        adc     #11
+        sta     oam_x
+        lda     oam_y
+        sec
+        sbc     #7
+        sta     oam_y
+        jsr     OamAdd
+        lda     oam_attr
+        eor     #(OBJ_HFLIP | OBJ_VFLIP) << 8
+        sta     oam_attr
+        lda     oam_x
+        sec
+        sbc     #21
+        sta     oam_x
+        lda     oam_y
+        clc
+        adc     #12
+        sta     oam_y
         jsr     OamAdd
 :       rts
 

@@ -49,36 +49,28 @@ Title screen → **car select** (both players pick from a 3×2 grid at the same 
 | B | Dive Slam (shockwave on landing) |
 | X | Air Blast (angles down to the road) |
 
-**Motion specials** (two d-pad taps relative to facing, then the button, within a few frames)
-| Car | Input | Move |
-|---|---|---|
-| every car | ↓ ↑ + Y | Hydro Slam |
-| '63 Stingray | → → + B | Big Block Charge |
-| | ← ← + Y | Split-Window Slam (3 hits) |
-| | ↓ ↓ + X | Side-Pipe Shotgun (fast, short range) |
-| Testarossa | → → + B | Flat-12 Tornado (2-hit aerial spin) |
-| | ← → + Y | Strake Razor (2 hits) |
-| | ↓ ↓ + X | Rosso Inferno (slow, beats other projectiles) |
-| Countach | → → + B | Wedge Rush (2 hits) |
-| | ← → + Y | Scissor Guillotine (3 door hits) |
-| | ↓ ↓ + X | Toro Flame |
-| '69 Charger | → → + B | Hemi Ram (slow start, huge hit) |
-| | ← ← + Y | Burnout (4 hits, tail out) |
-| | ↓ ↓ + X | Ramp Jump |
-| DeLorean | → → + B | 88 MPH (flickers out, reappears behind the opponent, hits) |
-| | ← ← + Y | Gullwing Slam (2 hits) |
-| | ↓ ↓ + X | Plutonium Bolt (fast) |
-| 930 Turbo | → → + B | Turbo Lag (slow start, huge hit) |
-| | ← → + Y | Whale Tail (rolling, 2 hits) |
-| | ↓ ↓ + X | Wastegate (slow, beats other projectiles) |
+**Two kinds of special technique, kept separate:**
+- **Motion specials** (Mortal Kombat style): two d-pad taps relative to facing, then a button, within a few frames. Every car has five of its own; ↓ ↑ + Y Hydro Slam is shared.
+- **Chain combos** (Street Fighter / Killer Instinct style): a button sequence. The first press is the normal (Y, B or R). Each next press, made while the last hit is landing, cancels straight into the next chain hit. The opponent never leaves hitstun, so a chain entered in rhythm can't be blocked or broken. Presses are buffered two deep. The hit that completes a chain lands like a finisher, and the chain's name flashes up. Chains never use a special's input.
 
-**Combos:** when Door Slap connects (hit or block), you can cancel it into Handbrake Whip or a special. The whip can cancel into a special. Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter.
+| Car | Motion specials | Chain combos |
+|---|---|---|
+| '63 Stingray | → → + B Big Block Charge<br>← ← + Y Split-Window Slam (3 hits)<br>↓ ↓ + X Side-Pipe Shotgun<br>↓ → + Y Sting Back (counter stance)<br>→ ← + B Fuel-Injected Flip (launcher) | Y Y B Stinger<br>Y B X B Split Decision<br>B Y Y X R Side Pipe Symphony |
+| Testarossa | → → + B Flat-12 Tornado (2 hits)<br>← → + Y Strake Razor (2 hits)<br>↓ ↓ + X Rosso Inferno (beats projectiles)<br>↓ → + B Prancing Leap (crosses over)<br>← ← + X Rosso Rush (3 hits) | B B Y Flat Twelve<br>Y X Y R Prancing Horse<br>R Y B Y X Maranello Mauler |
+| Countach | → → + B Wedge Rush (2 hits)<br>← → + Y Scissor Guillotine (3 hits)<br>↓ ↓ + X Toro Flame<br>↓ → + B Bull Lift (launcher)<br>← ↓ + Y V12 Howl (unblockable) | Y Y Y Wedge Work<br>B Y X R Scissor Lift<br>Y B Y B R Raging Bull |
+| '69 Charger | → → + B Hemi Ram<br>← ← + Y Burnout (4 hits)<br>↓ ↓ + X Ramp Jump<br>↓ ← + Y Bulldog Counter (counter stance)<br>↓ → + X Blower Bomb (beats projectiles) | B Y B Hemi Hook<br>Y Y X R Burnout Blitz<br>R B Y X B Big Block Beatdown |
+| DeLorean | → → + B 88 MPH (reappears behind)<br>← ← + Y Gullwing Slam (2 hits)<br>↓ ↓ + X Plutonium Bolt<br>↓ → + X 1.21 Gigawatts (unblockable)<br>→ ← + B Gullwing Glide (crosses over) | Y B B Gullwing Grind<br>B X Y R Flux Capacitor<br>Y Y B X R Time Circuit |
+| 930 Turbo | → → + B Turbo Lag<br>← → + Y Whale Tail (2 hits)<br>↓ ↓ + X Wastegate (beats projectiles)<br>↓ → + B Lift-Off Oversteer (launcher)<br>← ← + X Flat-Six Flurry (4 hits) | Y B Y Whale Slap<br>B B X R Flat Six Fury<br>R Y Y B X Widowmaker |
+
+New mechanics in the specials: **counter stances** (a melee hit during the stance is turned straight back), **launchers** (send the opponent up so a chain can juggle them), **unblockable** moves, and **cross-ups** that sail over the opponent. Every hit has a freeze on impact that scales with its weight, and the car that's hit rattles. Heavy hits throw a three-spark burst; knockdowns bounce once.
+
+Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter. The full move data, specials and chains live in `tools/moves.py`. It generates `data/moves.inc` for the engine and the move lists for these docs.
 
 **Other:** cars can jump over each other and switch sides. Ground attacks pass under a car that's airborne. Throws beat block, and jumping beats throws and projectiles.
 
 Hold Select during a fight to fast-forward the day/night cycle.
 
-The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. Each car's special list (`SpecCar0`..`SpecCar5`) is a table of taps, button and move id, so adding a special takes one row.
+The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. `tools/moves.py` holds every move (one line each), each car's specials and chains. Adding a special or a chain takes one line there.
 
 ## Sound
 
