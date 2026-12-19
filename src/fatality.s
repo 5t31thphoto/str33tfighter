@@ -446,7 +446,6 @@ CineTick:
         jsr     CineCar
         ldx     #2
         jsr     CineCar
-        jsr     PartUpdate
         lda     flash_t
         beq     :+
         dec     flash_t

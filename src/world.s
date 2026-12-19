@@ -98,6 +98,7 @@ WorldUpdate:
         sta     stars_dirty
 @same_kf:
 
+        jsr     PartUpdate              ; sparks, dust, debris fly every frame
         lda     quake_t                 ; shake runs down every frame, whatever set it
         beq     :+
         dec     quake_t
@@ -264,7 +265,7 @@ WorldUpdate:
 ; Slot x's prop is level with the cars: a car shoved onto that verge (pinned at
 ; the edge of the arena) plows through it. Lamps stand on both sides.
 SMASH_Z         = 32768 / 106           ; road line s = 104, the tyres' line
-SMASH_EDGE      = 22 << 4               ; within 22 px of the arena edge
+SMASH_EDGE      = 40 << 4               ; hugging that side of the road
 
 CheckSmash:
         RW_assume a16i16
