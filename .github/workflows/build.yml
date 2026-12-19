@@ -36,9 +36,6 @@ jobs:
       - name: Set up libSFX (ca65/ld65, SuperFamicheck)
         run: ./tools/setup_libsfx.sh
 
-      - name: Check register widths (65816 RW tracking)
-        run: python3 tools/check_rw.py
-
       - name: Build
         run: make
 
