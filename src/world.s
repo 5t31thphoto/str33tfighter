@@ -187,7 +187,7 @@ RoadBuild:
         lda     ZTab,x
         clc
         adc     camz
-        and     #BAND_MASK
+        and     BandMask,x              ; longer bands in the distance (no aliasing)
         beq     :+
         lda     #32                     ; copy B starts at map row 128
         bra     :++

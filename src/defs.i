@@ -103,7 +103,8 @@ PROJ_DAMAGE     = 9
 PROJ_STUN       = 18
 PROJ_KNOCK      = 40
 PROJ_HIT_RANGE  = 30
-PROJ_Y          = CAR_GROUND - 56
+PROJ_Y          = CAR_GROUND - 14         ; fireballs roll along at bumper height
+PROJ_PIPE_X     = 18                      ; spawn at the tailpipe on the opponent's side
 
 ; OAM attribute bits
 OBJ_PRIO0       = $00

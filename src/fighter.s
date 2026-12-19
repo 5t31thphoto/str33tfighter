@@ -1311,7 +1311,7 @@ SpawnProjectile:
         sta     p_proj_big,x
         lda     p_lift,x                ; fired from the air: stays at that height
         sta     p_proj_lift,x
-        lda     #44
+        lda     #PROJ_PIPE_X
         jsr     SignByFacing
         sta     f_tmp
         lda     p_x,x
@@ -1322,6 +1322,7 @@ SpawnProjectile:
         clc
         adc     f_tmp
         sta     p_proj_x,x
+        sta     p_proj_x0,x
         rts
 
 UpdateProjectiles:
@@ -1334,7 +1335,12 @@ UpdateProjectiles:
         lda     p_proj_x,x
         clc
         adc     p_proj_speed,x
-        sta     p_proj_x,x
+        ldy     p_proj_t,x              ; flares out of the pipe: double speed at first
+        cpy     #4
+        bcs     :+
+        clc
+        adc     p_proj_speed,x
+:       sta     p_proj_x,x
         cmp     #8                      ; off the road / expired
         bcs     :+
         jmp     @kill

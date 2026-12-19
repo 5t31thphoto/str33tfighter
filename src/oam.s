@@ -21,6 +21,14 @@ BuildOam:
         cpx     #512+32
         bne     :-
         stz     oam_idx
+        ldx     #0                      ; per-scanline-band tile budget
+:       stz     line_tiles,x
+        inx
+        inx
+        cpx     #28*2
+        bne     :-
+        lda     #1                      ; gameplay sprites always get their tiles
+        sta     oam_ess
 
         jsr     DrawSpark
         ldx     #0
@@ -46,6 +54,7 @@ BuildOam:
         ldx     #2
         jsr     DrawCar
 @cars_done:
+        stz     oam_ess                 ; scenery only draws where the budget allows
         ldx     #0
         jsr     DrawRollShadow
         ldx     #2
@@ -64,17 +73,74 @@ OamAdd:
         phy
         lda     oam_idx
         cmp     #128
-        bcs     @skip
+        bcs     @far
         lda     oam_y
         clc
         adc     #32
         cmp     #256
-        bcs     @skip
+        bcs     @far
         lda     oam_x
         clc
         adc     #32
         cmp     #288
-        bcs     @skip
+        bcc     @vis
+@far:   jmp     @skip
+@vis:
+
+        ; ---- scanline budget: the PPU fetches at most 34 tiles per line and, when
+        ; over, drops tiles from the FIRST sprites (our cars). Track tiles per
+        ; 8-line band; non-essential sprites skip if any covered band would overflow.
+        lda     oam_y
+        bpl     :+
+        lda     #0
+:       lsr
+        lsr
+        lsr
+        asl
+        sta     ob_first                    ; first band * 2
+        lda     #15
+        ldx     oam_big
+        beq     :+
+        lda     #31
+:       clc
+        adc     oam_y
+        cmp     #224
+        bcc     :+
+        lda     #223
+:       lsr
+        lsr
+        lsr
+        asl
+        sta     ob_last                    ; last band * 2
+        lda     #2
+        ldx     oam_big
+        beq     :+
+        lda     #4
+:       sta     ob_w                    ; tiles per line
+        lda     oam_ess
+        bne     @take
+        ldx     ob_first
+:       lda     line_tiles,x
+        clc
+        adc     ob_w
+        cmp     #35
+        bcc     :+
+        jmp     @skip
+:       inx
+        inx
+        cpx     ob_last
+        bcc     :--
+        beq     :--
+@take:  ldx     ob_first
+:       lda     line_tiles,x
+        clc
+        adc     ob_w
+        sta     line_tiles,x
+        inx
+        inx
+        cpx     ob_last
+        bcc     :-
+        beq     :-
 
         lda     oam_idx
         asl
@@ -363,8 +429,9 @@ DrawPosts:
         beq     @skip
         asl
         tay                             ; post kind * 2
+        stz     oam_big                 ; posts are 16 wide (tall ones = two stacked 16x16)
         lda     PostBig,y
-        sta     oam_big
+        sta     post_two
         lda     PostTile,y
         ora     #(OBJ_PRIO2 | OBJ_PAL_MISC) << 8
         sta     oam_attr
@@ -375,8 +442,7 @@ DrawPosts:
         sec
         sbc     PostSize,y
         sta     oam_y
-        lda     PostSize,y
-        lsr
+        lda     #8
         sta     tmp1                    ; half sprite width
         ; offset from road centre: hw(s) * 1.25
         lda     tmp0
@@ -400,7 +466,7 @@ DrawPosts:
         sec
         sbc     tmp1
         sta     oam_x
-        jsr     OamAdd
+        jsr     PostSprite
         ; left post
         lda     tmp0
         sec
@@ -408,7 +474,7 @@ DrawPosts:
         sec
         sbc     tmp1
         sta     oam_x
-        jsr     OamAdd
+        jsr     PostSprite
 @skip:  plx
         inx
         inx
@@ -418,6 +484,29 @@ DrawPosts:
 :       rts
 
 ;-------------------------------------------------------------------------------
+; One post: top 16x16, plus the lower 16x16 (tile + 2 rows) for tall posts.
+PostSprite:
+        RW_assume a16i16
+        jsr     OamAdd
+        lda     post_two
+        beq     :+
+        lda     oam_y
+        pha
+        clc
+        adc     #16
+        sta     oam_y
+        lda     oam_attr
+        pha
+        clc
+        adc     #32
+        sta     oam_attr
+        jsr     OamAdd
+        pla
+        sta     oam_attr
+        pla
+        sta     oam_y
+:       rts
+
 DrawSky:
         RW_assume a16i16
         lda     #1
@@ -516,8 +605,28 @@ DrawFlames:
 DrawProjectile:
         RW_assume a16i16
         lda     p_proj_on,x
-        beq     @out
-        stz     oam_big
+        bne     :+
+        rts
+:       stz     oam_big
+        ; muzzle flare at the tailpipe for the first frames
+        lda     p_proj_t,x
+        cmp     #6
+        bcs     @ball
+        and     #6
+        tay
+        lda     SparkTiles,y
+        ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        sta     oam_attr
+        lda     p_proj_x0,x
+        sec
+        sbc     #8
+        sta     oam_x
+        lda     #PROJ_Y - 4
+        sec
+        sbc     p_proj_lift,x
+        sta     oam_y
+        jsr     OamAdd
+@ball:
         lda     p_proj_t,x
         lsr
         and     #6

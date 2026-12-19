@@ -177,7 +177,7 @@ def main():
             s = y - hz
             off = (a.curve * KT[s]) >> 8
             hofs = (128 - off) & 0x3ff
-            band = (ZT[s] + a.camz) & 0x40
+            band = (ZT[s] + a.camz) & tabs['BandMask'][s]
             row = s + (128 if band else 0)
             for x in range(W):
                 c, bp, _ = bg_pixel(road_t, road_m, 64, (x + hofs) % 512, row, 4)
@@ -256,7 +256,7 @@ def main():
 
     if a.proj:
         fb = obj_block(tabs['FireballTiles'][1], 16)
-        put_sprite(fb, a.proj - 8, k['CAR_GROUND'] - 56, 2, hflip=a.projdir < 0)
+        put_sprite(fb, a.proj - 8, k['CAR_GROUND'] - 14 - 8, 2, hflip=a.projdir < 0)
     if a.combo in names:
         ci = names.index(a.combo)
         bg3[13] = msgs[ci * 32:(ci + 1) * 32]

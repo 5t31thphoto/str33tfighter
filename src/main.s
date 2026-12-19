@@ -83,6 +83,12 @@ oam_x:          .res 2
 oam_y:          .res 2
 oam_attr:       .res 2
 oam_big:        .res 2
+oam_ess:        .res 2          ; 1 = gameplay sprite (always drawn)
+ob_first:       .res 2          ; OamAdd budget scratch
+ob_last:        .res 2
+ob_w:           .res 2
+line_tiles:     .res 28*2
+post_two:       .res 2       ; sprite tiles per 8-line band this frame
 
 game_state:     .res 2
 game_timer:     .res 2
@@ -133,6 +139,7 @@ p_proj_stun:    .res 4
 p_proj_knock:   .res 4
 p_proj_big:     .res 4
 p_proj_lift:    .res 4
+p_proj_x0:      .res 4          ; spawn point (muzzle flare)
 frame_count:    .res 2
 combo_timer:    .res 2
 

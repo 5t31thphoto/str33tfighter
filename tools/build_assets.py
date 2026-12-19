@@ -440,6 +440,17 @@ table('MoonY', '.byte', moon_y)
 # Road tables
 # =============================================================================
 table('ZTab', '.word', ZTab)
+# Band length per line (a single z bit): bands double in length with distance so
+# no band is thinner than ~3 scanlines. Without this the mid-ground aliases into
+# flickering horizontal stripes.
+band_mask = []
+for s_ in range(ROAD_LINES):
+    dzds = ZNUM / (s_ + 2) ** 2
+    L = 64
+    while L < 3 * dzds and L < 0x8000:
+        L *= 2
+    band_mask.append(L)
+table('BandMask', '.word', band_mask)
 table('KTab', '.word', KTab)
 table('HWTab', '.word', HWTab)
 table('SofZ', '.byte', SofZ)

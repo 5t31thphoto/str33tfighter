@@ -272,11 +272,11 @@ def moon():
 
 
 def post(h, size):
-    """Roadside marker post, bottom-anchored, centred."""
-    im = Image.new('P', (size, size), 0)
+    """Roadside marker post, bottom-anchored, centred. 16 wide; tall posts 16x32."""
+    im = Image.new('P', (16, size), 0)
     d = ImageDraw.Draw(im)
     w = max(1, round(h / 6))
-    x0 = size // 2 - w // 2
+    x0 = 8 - w // 2
     top = size - h
     d.rectangle((x0, top, x0 + w - 1, size - 1), fill=3)
     band = max(1, h // 6)
