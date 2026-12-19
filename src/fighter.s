@@ -439,7 +439,17 @@ PlayerUpdate:
         bra     @move
 @call:  jmp     (f_tmp)
 
-@move:  ; integrate lateral motion and clamp to the road
+@move:  ; off the ground the shadowed poses swap for the shadowless one
+        lda     p_lift,x
+        beq     @mv
+        lda     p_frame,x
+        cmp     #FR_ROLL0
+        bcc     :+
+        cmp     #FR_WHIP1
+        bcc     @mv
+:       lda     #FR_AIR
+        sta     p_frame,x
+@mv:    ; integrate lateral motion and clamp to the road
         lda     p_x,x
         clc
         adc     p_vx,x

@@ -61,6 +61,7 @@ FR_ROLL0        = 4                     ; 7 frames, 45 deg steps
 ROLL_STEPS      = 7
 FR_WHIP1        = 11                    ; handbrake: tail swinging out
 FR_WHIP2        = 12                    ; handbrake: tail fully out (hit)
+FR_AIR          = 13                    ; idle pose without the ground shadow (airborne)
 
 DOOR_NONE       = $FFFF
 DOOR_HALF       = 0                     ; tile offsets between the two door slots

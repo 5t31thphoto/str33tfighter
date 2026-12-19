@@ -260,12 +260,6 @@ def main():
             put_sprite(mid, cx - 16, k['CAR_GROUND'] - 28, 2)
             put_sprite(end, cx + 16, k['CAR_GROUND'] - 28, 2, hflip=True)
         put_sprite(car, cx - 48, top, pl, hflip=flip)
-        dmg = (a.dmg1, a.dmg2)[pl]
-        if dmg:   # smoke off the deck, as DrawDamage (puff pal 4 = dark when wrecked)
-            sm = obj_block(tabs['SmokeTiles'][1], 16)
-            spal = [pal[i] for i in range(256)]
-            for ph, dxo in ((10, 40), (26, 28)) if dmg == 2 else ((10, 40),):
-                put_sprite(sm, cx - 48 + dxo + ph // 8, top + 36 - ph // 2, 4 if dmg == 2 else 2)
         if f'p{pl + 1}' in a.flames:
             for fx in (FX1[cars[pl]], FX2[cars[pl]]):
                 x = (80 - fx) if flip else fx

@@ -24,7 +24,7 @@ Title screen → **car select** (both players pick from a 3×2 grid at the same 
 
 **CPU players:** the select screen counts down from 10. Anyone who hasn't locked in by zero gets their default car (P1 Stingray, P2 Testarossa) driven by the CPU (`src/bot.s`). So one person can play alone from either pad, and with nobody there two CPUs fight, back to select, and so on. After the match a human winner presses any button to go back to select; a CPU winner moves on by itself after a couple of seconds.
 
-**Damage:** as a car's health drops it gets dirtier and duller and starts trailing light smoke. Badly damaged, its glass is cracked, a taillight is out, and it trails dark smoke and sparks.
+**Damage:** as a car's health drops its paint gets dirtier and duller and the chrome loses its shine. Badly damaged, the glass is cracked, a taillight is out, and sparks fly off the rear corners.
 
 **Cars:** '63 Stingray (Deep Lagoon, plum accent), Testarossa (Obsidian Plum, teal accent), Countach, '69 Charger, DeLorean, 930 Turbo.
 
@@ -142,7 +142,7 @@ Everything in `assets/` is placeholder art. The cars are pre-rendered by `tools/
 | `bg/mountains.png` | 512×64 | ≤15 colors, must tile horizontally, ≤256 unique 8×8 tiles |
 | `bg/font.png` | 8 px tall | 2bpp: 1 = glyph, 2 = shadow. Character order is in `build_assets.py` |
 
-**Car frame order** (matches `FR_*` in `src/defs.i`): 0 idle, 1 brake/block, 2 hit, 3 swerve lean, 4–10 barrel roll at 45° steps, clockwise seen from behind, 11–12 handbrake whip (tail swinging out). The game mirrors frames when a car faces left.
+**Car frame order** (matches `FR_*` in `src/defs.i`): 0 idle, 1 brake/block, 2 hit, 3 swerve lean, 4–10 barrel roll at 45° steps, clockwise seen from behind, 11–12 handbrake whip (tail swinging out), 13 idle pose without the ground shadow (used whenever the car is off the ground). Grounded frames carry a contact shadow under the whole footprint. The game mirrors frames when a car faces left.
 
 **Car palette slots**: 1 outline, 2–3 tyres, 4–5 glass, 6–10 body ramp, 11–12 chrome, **13–14 taillights (emissive)**, 15 accent. The Stingray is Deep Lagoon with a plum accent; the Testarossa is Obsidian Plum with a teal accent.
 

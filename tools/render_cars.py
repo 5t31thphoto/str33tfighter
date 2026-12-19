@@ -134,6 +134,27 @@ def ground_shadow(idx, half_w):
                 idx[y, x] = 1
 
 
+def footprint_shadow(a):
+    """Contact shadow (slot 1) under the whole footprint: from the rear tyres up
+    to the front wheels' ground line, a couple of px wider than the body."""
+    body = a > 0
+    Y0, Y1 = 60, 92
+    for y in range(Y0, Y1 + 1):
+        cols = np.where(body[max(0, y - 3):min(96, y + 4)].any(0))[0]
+        if len(cols) == 0:
+            continue
+        x0, x1 = cols.min() - 2, cols.max() + 2
+        if y > 88:
+            x0 += y - 88
+            x1 -= y - 88
+        for x in range(max(0, x0), min(96, x1 + 1)):
+            if a[y, x]:
+                continue
+            if ((y < Y0 + 3) or x - x0 < 1 or x1 - x < 1) and (x + y) % 2:
+                continue
+            a[y, x] = 1
+
+
 def save(idx, pal, path):
     im = Image.fromarray(idx, 'P')
     flat = [c for rgb in pal for c in rgb]
@@ -173,13 +194,14 @@ def main():
                 [dict(yaw=-6, roll=2, front=1, shift=6), dict(yaw=-11, roll=4, front=1, shift=11)])
         # frame order is a contract with src/defs.i FR_*
         specs = [dict(), dict(brake=1), dict(roll=-8, yaw=-2), dict(roll=5, yaw=3)] + \
-                [dict(roll=-45 * k, lifted=1) for k in range(1, 8)] + whip
+                [dict(roll=-45 * k, lifted=1) for k in range(1, 8)] + whip + [dict(air=1)]
         for f, sp in enumerate(specs):
+            air = sp.pop('air', 0)             # frame 13: idle pose in the air, no shadow
             mat, sh = render(car, **sp)
             idx = outline(quantize(mat, sh))
             plate_text(idx, mat)
-            if not sp.get('lifted'):
-                ground_shadow(idx, SHADOW[car])
+            if not sp.get('lifted') and not air:
+                footprint_shadow(idx)
             save(idx, pal, f'{OUT}/{name}/frame_{f:02d}.png')
         for d, angle in enumerate((40, 72)):
             mat, sh = render(car, door=angle)

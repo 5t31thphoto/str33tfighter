@@ -723,8 +723,8 @@ DrawSmoke:
 @out:   rts
 
 ;-------------------------------------------------------------------------------
-; Damage: smoke rising off the car (light when dented, dark and thick when
-; wrecked) plus sparks off a wrecked body. Drawn behind the cars, cosmetic.
+; Damage: sparks off a wrecked body (the wear itself is in the palettes).
+; Drawn behind the cars, cosmetic.
 DrawDamage:
         RW_assume a16i16
         lda     p_dmg,x
@@ -748,34 +748,6 @@ DrawDamage:
         clc
         adc     p_yoff,x
         sta     car_top
-        lda     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
-        ldy     p_dmg,x
-        cpy     #2
-        bne     :+
-        lda     #(OBJ_PRIO3 | OBJ_PAL_SMOKE) << 8
-:       sta     car_attr
-        lda     frame_count             ; puff 1: 32-frame rise
-        clc
-        adc     DmgPhase,x
-        and     #31
-        sta     car_r
-        ldy     p_dmg,x
-        cpy     #2
-        beq     :+
-        cmp     #20                     ; dented: wisps, not a column
-        bcs     @spark
-:       lda     #40
-        jsr     @puff
-        lda     p_dmg,x
-        cmp     #2
-        bne     @out
-        lda     car_r                   ; wrecked: a second column, half a cycle later
-        clc
-        adc     #16
-        and     #31
-        sta     car_r
-        lda     #28
-        jsr     @puff
 @spark: lda     p_dmg,x
         cmp     #2
         bne     @out
@@ -790,50 +762,18 @@ DrawDamage:
         lda     SparkTiles,y
         ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
         sta     oam_attr
-        lda     frame_count
-        and     #$00C0
-        lsr
-        lsr
-        lsr
-        lsr                             ; 0, 4, 8, 12
-        clc
-        adc     #30
+        lda     #2                      ; off a rear corner, alternating sides
+        bit     frame_count
+        bvc     :+
+        lda     #78
+:       clc
         adc     car_left
         sta     oam_x
         lda     car_top
         clc
-        adc     #44
+        adc     #66
         sta     oam_y
         jmp     OamAdd
 @out:   rts
-
-; a = x offset in the car box; car_r = phase 0..31
-@puff:  clc
-        adc     car_left
-        sta     oam_x
-        lda     car_r                   ; drift back as it rises
-        lsr
-        lsr
-        lsr
-        clc
-        adc     oam_x
-        sta     oam_x
-        lda     car_r                   ; rises a pixel a frame from the deck
-        eor     #$FFFF
-        sec
-        adc     car_top
-        clc
-        adc     #30
-        sta     oam_y
-        lda     car_r
-        and     #16
-        lsr
-        lsr
-        lsr                             ; 0 / 2: grows as it rises
-        tay
-        lda     SmokeTiles,y
-        ora     car_attr
-        sta     oam_attr
-        jmp     OamAdd
 
 DmgPhase:       .word 0, 13

@@ -241,7 +241,7 @@ for name, img in misc_imgs.items():
     place(img, *SLOTS[name])
 
 CAR_SLOT = [0, 256]
-CAR_FRAMES = 13
+CAR_FRAMES = 14
 CAR_NAMES = ['stingray', 'testarossa', 'countach', 'charger', 'delorean', 'porsche930']
 CAR_TITLES = ['63 STINGRAY', 'TESTAROSSA', 'COUNTACH', '69 CHARGER', 'DELOREAN', '930 TURBO']
 NCARS = len(CAR_NAMES)

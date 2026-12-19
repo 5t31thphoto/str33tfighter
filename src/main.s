@@ -430,15 +430,14 @@ SetupCars:
 @pl:    lda     p_car,x
         asl
         sta     p_cari,x
-        lda     p_car,x                 ; * 13
+        lda     p_car,x                 ; * 14 (CAR_FRAMES)
+        asl
         sta     tmp0
         asl
         asl
-        sta     tmp1
         asl
-        clc
-        adc     tmp1
-        adc     tmp0
+        sec
+        sbc     tmp0
         sta     p_carbase,x
         stz     p_dmg,x
         jsr     CarPalSrc               ; palette set for (car, alt, damage)
