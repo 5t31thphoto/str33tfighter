@@ -483,7 +483,7 @@ PsBlock:
         jmp     PsStunned
 PsLand:
         RW_assume a16i16
-        lda     #FR_IDLE
+        lda     #FR_BRAKE               ; squash into the landing
         jmp     PsStunned
 
 ;-------------------------------------------------------------------------------
@@ -752,10 +752,39 @@ PsIdle:
         bcs     :+
         lda     f_tmp
         sta     p_vx,x
-:       ; block = holding away from the opponent
-        stz     p_block,x
+:       ; body language: lean into a walk (roll away from the motion), dip the
+        ; nose for a moment when a walk stops
         lda     #FR_IDLE
         sta     p_frame,x
+        lda     p_vx,x
+        bpl     :+
+        eor     #$FFFF
+        inc     a
+:       cmp     #WALK_SPEED * 3 / 4
+        bcc     @nolean
+        lda     #FR_LEAN
+        sta     p_frame,x
+        stz     p_vflip,x
+        lda     p_vx,x
+        bmi     :+
+        lda     #1
+        sta     p_vflip,x
+:       lda     #7
+        sta     p_dip,x
+        bra     @lean
+@nolean:
+        lda     p_dip,x
+        beq     @lean
+        dec     p_dip,x
+        lda     f_tmp                   ; still asking to walk: no dip
+        bne     @lean
+        lda     p_dip,x
+        cmp     #6
+        bcs     @lean
+        lda     #FR_BRAKE
+        sta     p_frame,x
+@lean:  ; block = holding away from the opponent
+        stz     p_block,x
         lda     #JOY_LEFT
         ldy     p_facing,x
         beq     :+
@@ -952,6 +981,21 @@ PsAttack:
 :       sta     p_vx,x
 :       ldy     p_move,x
 
+        ; ---- dust kicked up by a lunge
+        lda     f_phase
+        cmp     #2
+        bcs     :+
+        lda     MvDash,y
+        cmp     #40
+        bcc     :+
+        lda     frame_count
+        and     #3
+        bne     :+
+        lda     #<-34                   ; behind the car: opposite its facing
+        ora     #$FF00
+        jsr     SignByFacing
+        jsr     Dust
+:       ldy     p_move,x
         ; ---- sprite frame per phase, lift (ground-started air moves)
         lda     f_phase
         beq     @fs
@@ -1150,6 +1194,11 @@ PsAir:
         ; ---- landing
         stz     p_lift,x
         stz     p_air,x
+        lda     #<-30                   ; dust off both rear wheels
+        ora     #$FF00
+        jsr     Dust
+        lda     #30
+        jsr     Dust
         lda     #PS_LAND
         sta     p_state,x
         lda     #LAND_LAG
@@ -1550,6 +1599,7 @@ ApplyHit:
         stz     f_melee                 ; hit flags are per hit
         stz     f_unblock
         stz     f_flags
+        stz     f_hitpos
         rts
 
 ApplyHitCore:
@@ -1606,7 +1656,10 @@ ApplyHitCore:
         lda     #60
         sta     name_timer
 @nocounter:
-        ; spark between the cars
+        ; spark where the cars meet, at the height of the blow (a projectile
+        ; sets its own impact point and f_hitpos)
+        lda     f_hitpos
+        bne     :+
         lda     p_x,x
         clc
         adc     p_x,y
@@ -1616,11 +1669,15 @@ ApplyHitCore:
         lsr
         lsr
         sta     spark_x
-        lda     #CAR_GROUND - 40
+        lda     p_lift,x
+        clc
+        adc     p_lift,y
+        lsr
+        eor     #$FFFF
         sec
-        sbc     p_lift,y
+        adc     #CAR_GROUND - 40
         sta     spark_y
-        lda     #8
+:       lda     #8
         sta     spark_t
         stz     spark_big
 
@@ -1640,6 +1697,8 @@ ApplyHitCore:
 @blocked:
         lda     #SFX_CLANK
         jsr     PlaySfx
+        lda     #2
+        jsr     SparkBurst
         lda     #4                      ; small freeze on block
         sta     hitstop
         sta     p_shake,y
@@ -1696,6 +1755,27 @@ ApplyHitCore:
 :       lda     f_tmp
         sta     hitstop
         sta     p_shake,y
+        lda     spark_big               ; impact debris: sparks, fire for big hits
+        beq     :+
+        jsr     FireBurst
+        bra     :++
+:       lda     #2
+        jsr     SparkBurst
+:       lda     f_knock                 ; knocked well back: tyres scrub
+        bpl     :+
+        eor     #$FFFF
+        inc     a
+:       cmp     #48
+        bcc     :+
+        phx
+        tyx
+        lda     #<-30
+        ora     #$FF00
+        jsr     Dust
+        lda     #30
+        jsr     Dust
+        plx
+:
         lda     f_was
         cmp     #PS_HIT
         beq     :+
@@ -1899,8 +1979,9 @@ UpdateProjectiles:
         bne     :+
         stz     p_proj_on,x
 :       lda     p_proj_big,y
-        bne     @next
-        lda     #0
+        beq     :+
+        jmp     @next
+:       lda     #0
         sta     p_proj_on,y
         bra     @next
 @vs_car:
@@ -1941,6 +2022,14 @@ UpdateProjectiles:
         stz     f_flags
         lda     p_proj_ub,x
         sta     f_unblock
+        lda     p_proj_x,x              ; impact at the fireball, on the car's flank
+        sta     spark_x
+        lda     #PROJ_Y + 2
+        sec
+        sbc     p_proj_lift,x
+        sta     spark_y
+        lda     #1
+        sta     f_hitpos
         sty     f_opp
         phx
         jsr     ApplyHit

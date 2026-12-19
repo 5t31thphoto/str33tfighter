@@ -288,12 +288,13 @@ misc_imgs = {}
 misc_pal = None
 for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'post_l0', 'post_l1',
              'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3',
-             'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1', 'smoke_0', 'smoke_1'):
+             'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1', 'smoke_0', 'smoke_1',
+             'pshadow'):
     misc_imgs[name], pal = load_indexed(f'{ASSETS}/sprites/{name}.png')
     misc_pal = misc_pal or pal
 
 SLOTS = {'sun': (0, 12), 'moon': (4, 12), 'p1door0': (8, 12), 'p1door1': (12, 12),
-         'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'post_l0': (12, 8),
+         'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'post_l0': (12, 8), 'pshadow': (12, 10),
          'p2door0': (16, 12), 'p2door1': (20, 12), 'post_l1': (24, 12),
          'post_s0': (28, 12), 'post_s1': (28, 14), 'post_s2': (30, 12), 'post_s3': (30, 14),
          'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2),
@@ -374,6 +375,7 @@ for t in CAR_TITLES:
 table('CarNameTiles', '.word', names, 12)
 table('CarNameLen', '.word', [len(t) for t in CAR_TITLES])
 const('TILE_SHADOW_END', tile_no(*SLOTS['shadow_end']))
+const('TILE_PSHADOW', tile_no(*SLOTS['pshadow']))
 const('TILE_SHADOW_MID', tile_no(*SLOTS['shadow_mid']))
 const('TILE_SPARK', tile_no(*SLOTS['spark_0']))
 table('SparkTiles', '.word', [tile_no(*SLOTS[f'spark_{k}']) for k in range(4)])

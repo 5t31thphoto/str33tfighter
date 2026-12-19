@@ -301,6 +301,13 @@ def shadow_end():
     return im
 
 
+def pshadow():
+    """Small ground shadow under fireballs."""
+    im = Image.new('P', (16, 16), 0)
+    ImageDraw.Draw(im).ellipse((2, 10, 13, 14), fill=2)
+    return im
+
+
 def shadow_mid():
     im = Image.new('P', (32, 32), 0)
     d = ImageDraw.Draw(im)

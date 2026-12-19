@@ -18,6 +18,7 @@ PT_FIRE         = 1
 PT_SMOKE        = 2
 PT_SPARK        = 3
 PT_DEBRIS       = 4
+PT_DUST         = 5
 CHARGE_DIST     = 92                    ; OP_CHARGE stops this close (px)
 
 ; script ops (word ids)
@@ -923,6 +924,140 @@ PartUpdate:
         bne     @l
         rts
 
+; Dust puff at car x's rear wheel: a = offset from the car centre (px). x, y kept.
+Dust:
+        RW_assume a16i16
+        phy
+        sta     f_cnt
+        jsr     PartAlloc
+        bcc     @out
+        lda     #PT_DUST
+        sta     pt_type,y
+        lda     p_x,x
+        lsr
+        lsr
+        lsr
+        lsr
+        clc
+        adc     f_cnt
+        asl
+        asl
+        asl
+        asl
+        sta     pt_x,y
+        lda     #(CAR_GROUND - 8) << 4
+        sta     pt_y,y
+        lda     f_cnt                   ; drifts out from under the car
+        cmp     #$8000
+        ror
+        cmp     #$8000
+        ror
+        sta     pt_vx,y
+        lda     #<-6
+        ora     #$FF00
+        sta     pt_vy,y
+        lda     #0
+        sta     pt_g,y
+        lda     #18
+        sta     pt_life,y
+@out:   ply
+        rts
+
+; a = sparks flying off the hit point (spark_x / spark_y). x, y kept.
+SparkBurst:
+        RW_assume a16i16
+        phy
+        sta     f_cnt
+:       jsr     PartAlloc
+        bcc     @out
+        lda     #PT_SPARK
+        sta     pt_type,y
+        jsr     Rand16
+        and     #$3F
+        sec
+        sbc     #32
+        sta     pt_vx,y
+        jsr     Rand16
+        and     #$1F
+        clc
+        adc     #14
+        eor     #$FFFF
+        inc     a
+        sta     pt_vy,y
+        lda     #3
+        sta     pt_g,y
+        lda     #12
+        sta     pt_life,y
+        jsr     HitPos
+        dec     f_cnt
+        bne     :-
+@out:   ply
+        rts
+
+; A heavy hit: three fireballs and a puff of smoke at the hit point. x, y kept.
+FireBurst:
+        RW_assume a16i16
+        phy
+        lda     #3
+        sta     f_cnt
+:       jsr     PartAlloc
+        bcc     @smoke
+        lda     #PT_FIRE
+        sta     pt_type,y
+        jsr     Rand16
+        and     #$1F
+        sec
+        sbc     #16
+        sta     pt_vx,y
+        jsr     Rand16
+        and     #$0F
+        clc
+        adc     #8
+        eor     #$FFFF
+        inc     a
+        sta     pt_vy,y
+        lda     #0
+        sta     pt_g,y
+        jsr     Rand16
+        and     #7
+        clc
+        adc     #12
+        sta     pt_life,y
+        jsr     HitPos
+        dec     f_cnt
+        bne     :-
+@smoke: jsr     PartAlloc
+        bcc     @out
+        lda     #PT_SMOKE
+        sta     pt_type,y
+        lda     #0
+        sta     pt_vx,y
+        sta     pt_g,y
+        lda     #<-10
+        ora     #$FF00
+        sta     pt_vy,y
+        lda     #40
+        sta     pt_life,y
+        jsr     HitPos
+@out:   ply
+        rts
+
+; particle y at the hit point (spark_x / spark_y in px)
+HitPos:
+        lda     spark_x
+        asl
+        asl
+        asl
+        asl
+        sta     pt_x,y
+        lda     spark_y
+        asl
+        asl
+        asl
+        asl
+        sta     pt_y,y
+        rts
+
 ;-------------------------------------------------------------------------------
 ; Particles -> OAM (drawn before the cars, so explosions sit in front).
 DrawParticles:
@@ -963,7 +1098,7 @@ DrawParticles:
         tay
         lda     FireballTiles,y
         ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
-        bra     @flip
+        jmp     @flip
 @smoke: cmp     #PT_SMOKE
         bne     @spark
         ldy     #0
@@ -974,7 +1109,13 @@ DrawParticles:
 :       lda     SmokeTiles,y
         ora     #(OBJ_PRIO3 | OBJ_PAL_SMOKE) << 8
         bra     @flip
-@spark: cmp     #PT_SPARK
+@spark: cmp     #PT_DUST
+        bne     @spark2
+        lda     SmokeTiles              ; small light puff
+        ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        bra     @flip
+@spark2:
+        cmp     #PT_SPARK
         bne     @debris
         lda     pt_life,x
         lsr

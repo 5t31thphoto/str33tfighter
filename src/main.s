@@ -203,6 +203,8 @@ car_fx1:        .res 2
 car_fx2:        .res 2
 car_fy:         .res 2
 p_bot:          .res 4          ; 1 = CPU drives this car
+p_dip:          .res 4          ; nose dip after a walk stops
+brake_on:       .res 4          ; brake lamps lit (last frame)
 p_cseq:         .res 4          ; chain buttons so far (3 bits per press)
 p_cstep:        .res 4          ; presses in the current chain (0 = not chaining)
 p_cname:        .res 4          ; name message once the chain is complete
@@ -220,6 +222,7 @@ spark_big:      .res 2
 f_flags:        .res 2
 f_unblock:      .res 2
 f_melee:        .res 2
+f_hitpos:       .res 2          ; spark_x/y already set by the caller
 ; wrecks
 fat_ptr:        .res 2          ; script position (0 = finished)
 fat_wait:       .res 2
@@ -454,6 +457,7 @@ FightUpdate:
         RW_assume a8i16
         jsr     BotInput
         jsr     GameUpdate
+        jsr     BrakeLamps
         jsr     WorldUpdate
         jsr     RoadBuild
         jsr     BuildBeams
@@ -553,6 +557,37 @@ SetupCars:
         rts
 
 .include "src/scenes.s"
+
+; Brake lamps light while a car shows its braking pose; when they go out the
+; palettes are reloaded (next vblank) to restore the normal lamp colours.
+BrakeLamps:
+        RW_assume a8i16
+        RW a16
+        ldx     #0
+@car:   ldy     #0
+        lda     p_frame,x
+        cmp     #FR_BRAKE
+        bne     :+
+        lda     p_gone,x
+        bne     :+
+        lda     p_dmg,x
+        cmp     #3
+        beq     :+
+        ldy     #1
+:       tya
+        bne     :+
+        lda     brake_on,x
+        beq     :+
+        lda     #1
+        sta     cgram_dirty
+        lda     #0
+:       sta     brake_on,x
+        inx
+        inx
+        cpx     #4
+        bne     @car
+        RW a8
+        rts
 .include "src/bot.s"
 .include "src/fatality.s"
 
@@ -886,10 +921,33 @@ VBL:
 @vofs:  sta     BG2VOFS
         lda     #>(-33) & 3
         sta     BG2VOFS
+        ldx     #0                      ; brake lamps glow on braking cars
+        jsr     @brake
+        ldx     #2
+        jsr     @brake
 @nofx:
 
         stz     nmi_ready
+        lda     SFX_inidisp             ; display back on now, not after libSFX's tail
+        sta     INIDISP
         rtl
+
+@brake: lda     brake_on,x              ; lamp colours 13-14 of that car's palette
+        beq     :+
+        lda     BrakeCgAdd,x
+        sta     CGADD
+        lda     #<BRAKE_LAMP13
+        sta     CGDATA
+        lda     #>BRAKE_LAMP13
+        sta     CGDATA
+        lda     #<BRAKE_LAMP14
+        sta     CGDATA
+        lda     #>BRAKE_LAMP14
+        sta     CGDATA
+:       rts
+BRAKE_LAMP13    = $001F                 ; pure red
+BRAKE_LAMP14    = $52DF                 ; hot white-red
+BrakeCgAdd:     .byte 128 + 13, 0, 144 + 13, 0
 
 UploadJump:
         .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar

@@ -735,6 +735,20 @@ DrawProjectile:
         sbc     #8
         sta     oam_x
         jsr     OamAdd
+        lda     oam_y                   ; its shadow on the road
+        pha
+        lda     #CAR_GROUND - 12
+        sta     oam_y
+        lda     #((OBJ_PRIO2 | OBJ_PAL_MISC) << 8) | TILE_PSHADOW
+        pha
+        lda     oam_attr
+        tay
+        pla
+        sta     oam_attr
+        jsr     OamAdd
+        sty     oam_attr
+        pla
+        sta     oam_y
         lda     p_proj_big,x
         beq     @out
         lda     oam_y                   ; second, offset ball for the big fireball
