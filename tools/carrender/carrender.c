@@ -423,8 +423,9 @@ int main(int argc, char **argv) {
     int lifted = atoi(argv[5]);
     DOOR = atof(argv[6]);
     const char *out = argv[7];
-
-    const int W = 96, H = 96, SS = 4;
+    int W = argc > 8 ? atoi(argv[8]) : 96;               /* canvas width (wider for yawed frames) */
+    int frontPivot = argc > 9 ? atoi(argv[9]) : 0;       /* yaw about the front axle (handbrake) */
+    const int H = 96, SS = 4;
     const float S = 42.0f;                                   /* pixels per metre */
     /* camera looks slightly down; airborne spin frames are shot straight on so they fit */
     const float pitch = (lifted ? 0.0f : 8.0f) * (float)M_PI / 180.0f;
@@ -432,13 +433,13 @@ int main(int argc, char **argv) {
     v3 up = V(0, cosf(pitch), sinf(pitch));
     LIGHT_DIR = norm(V(-0.45f, 0.78f, -0.45f));              /* upper left, behind the camera */
     /* grounded tilts pivot near the rear tyres; spins pivot on the car's centre */
-    PIVOT = lifted ? V(0, 0.64f, 0) : V(0, 0.30f, -1.25f);
+    PIVOT = lifted ? V(0, 0.64f, 0) : frontPivot ? V(0, 0.30f, 1.25f) : V(0, 0.30f, -1.25f);
     /* screen anchor: rear-axle ground contact at y=87 (or pivot at y=48 when lifted) */
     float vAnchor, yAnchor;
     if (lifted) { vAnchor = dot(PIVOT, up); yAnchor = 48; }
     else { vAnchor = dot(V(0, 0, -1.25f), up); yAnchor = 87; }
     /* doors render with the hinge at x=2 so the open door fits a 32px sprite */
-    float xAnchor = DOOR >= 0 ? 2.0f - (CAR ? 0.96f : 0.84f) * S : 48.0f;
+    float xAnchor = DOOR >= 0 ? 2.0f - (CAR ? 0.96f : 0.84f) * S : W * 0.5f;
 
     unsigned char *buf = calloc(W * H, 3);
     for (int py = 0; py < H; py++)

@@ -291,6 +291,7 @@ DrawCar:
         jsr     OamAdd
 
 @cells: jsr     DrawFlames
+        jsr     DrawSmoke
         lda     #1
         sta     oam_big
         lda     car_row
@@ -663,4 +664,41 @@ DrawProjectile:
         sbc     #7
 :       sta     oam_x
         jsr     OamAdd
+@out:   rts
+
+; Tyre smoke off the outside rear wheel during the handbrake whip.
+DrawSmoke:
+        RW_assume a16i16
+        lda     p_smoke,x
+        beq     @out
+        stz     oam_big
+        lda     frame_count
+        and     #4
+        lsr
+        tay
+        lda     SmokeTiles,y
+        ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        sta     oam_attr
+        lda     #CAR_GROUND - 18
+        sta     oam_y
+        lda     #48 + 30 - 8            ; outside rear wheel (tail swings toward facing side)
+        ldy     p_facing,x
+        beq     :+
+        lda     #48 - 30 - 8
+:       clc
+        adc     car_left
+        sta     oam_x
+        jsr     OamAdd
+        lda     oam_y                   ; second puff, drifting up and out
+        sec
+        sbc     #8
+        sta     oam_y
+        lda     #10
+        ldy     p_facing,x
+        beq     :+
+        lda     #($10000 - 10) & $FFFF
+:       clc
+        adc     oam_x
+        sta     oam_x
+        jmp     OamAdd
 @out:   rts

@@ -222,7 +222,7 @@ misc_imgs = {}
 misc_pal = None
 for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'post_l0', 'post_l1',
              'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3',
-             'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1'):
+             'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1', 'smoke_0', 'smoke_1'):
     misc_imgs[name], pal = load_indexed(f'{ASSETS}/sprites/{name}.png')
     misc_pal = misc_pal or pal
 
@@ -232,12 +232,12 @@ SLOTS = {'sun': (0, 12), 'moon': (4, 12), 'p1door0': (8, 12), 'p1door1': (12, 12
          'post_s0': (28, 12), 'post_s1': (28, 14), 'post_s2': (30, 12), 'post_s3': (30, 14),
          'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2),
          'fireball_0': (28, 4), 'fireball_1': (28, 6), 'fireball_2': (30, 4), 'fireball_3': (30, 6),
-         'nitro_0': (28, 8), 'nitro_1': (28, 10)}
+         'nitro_0': (28, 8), 'nitro_1': (28, 10), 'smoke_0': (30, 8), 'smoke_1': (30, 10)}
 for name, img in misc_imgs.items():
     place(img, *SLOTS[name])
 
 CAR_SLOT = [0, 256]
-CAR_FRAMES = 11
+CAR_FRAMES = 13
 car_pals = []
 car_meta = {'row': [], 'mask': []}
 car_frame_blobs = []
@@ -287,6 +287,7 @@ const('TILE_SPARK', tile_no(*SLOTS['spark_0']))
 table('SparkTiles', '.word', [tile_no(*SLOTS[f'spark_{k}']) for k in range(4)])
 table('FireballTiles', '.word', [tile_no(*SLOTS[f'fireball_{k}']) for k in range(4)])
 table('NitroTiles', '.word', [tile_no(*SLOTS[f'nitro_{k}']) for k in range(2)])
+table('SmokeTiles', '.word', [tile_no(*SLOTS[f'smoke_{k}']) for k in range(2)])
 table('CarFrameRow', '.byte', car_meta['row'])
 table('CarFrameMask', '.word', car_meta['mask'])
 
@@ -477,7 +478,7 @@ for label, name, data in car_frame_blobs:
     blob(label, name, data)
 
 BANK_SIZE = 0x8000
-FIRST_BANK, LAST_BANK = 1, 15
+FIRST_BANK, LAST_BANK = 1, 30          # bank 31 holds the SPC700 program
 banks = {b: 0 for b in range(FIRST_BANK, LAST_BANK + 1)}
 placement = {}
 for label, name, size in sorted(blobs, key=lambda b: -b[2]):

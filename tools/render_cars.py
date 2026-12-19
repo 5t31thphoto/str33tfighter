@@ -51,11 +51,17 @@ RAMPS = {
 DITHER = {M_BODY: 0.22, M_INTERIOR: 0.2, M_CHROME: 0.25, M_GLASS: 0.15, M_TIRE: 0.2, M_TRIM: 0.15, M_LIGHT: 0.1}
 
 
-def render(car, roll=0, yaw=0, brake=0, lifted=0, door=-1):
-    out = f'/tmp/car_{car}_{roll}_{yaw}_{brake}_{lifted}_{door}.bin'
-    subprocess.run([BIN, str(car), str(roll), str(yaw), str(brake), str(lifted), str(door), out], check=True)
-    a = np.fromfile(out, np.uint8).reshape(96, 96, 3)
-    return a[..., 0].astype(int), a[..., 1] / 255.0
+def render(car, roll=0, yaw=0, brake=0, lifted=0, door=-1, front=0, shift=0):
+    """shift: horizontal crop offset (px) for yawed frames rendered on a wider canvas."""
+    W = 160 if front else 96
+    out = f'/tmp/car_{car}_{roll}_{yaw}_{brake}_{lifted}_{door}_{front}.bin'
+    subprocess.run([BIN, str(car), str(roll), str(yaw), str(brake), str(lifted), str(door), out,
+                    str(W), str(front)], check=True)
+    a = np.fromfile(out, np.uint8).reshape(96, W, 3)
+    if W != 96:
+        x0 = (W - 96) // 2 + shift
+        a = a[:, x0:x0 + 96]
+    return np.ascontiguousarray(a[..., 0]).astype(int), np.ascontiguousarray(a[..., 1]) / 255.0
 
 
 def quantize(mat, shade):
@@ -125,7 +131,9 @@ def main():
         pal = PALS[car]
         # frame order is a contract with src/defs.i FR_*
         specs = [dict(), dict(brake=1), dict(roll=-8, yaw=-2), dict(roll=5, yaw=3)] + \
-                [dict(roll=-45 * k, lifted=1) for k in range(1, 8)]
+                [dict(roll=-45 * k, lifted=1) for k in range(1, 8)] + \
+                ([dict(yaw=-6, roll=2, front=1, shift=6), dict(yaw=-11, roll=4, front=1, shift=11)] if car == 0 else
+                 [dict(yaw=-5, roll=2, front=1, shift=6), dict(yaw=-8, roll=4, front=1, shift=10)])   # 11-12 handbrake whip
         for f, sp in enumerate(specs):
             mat, sh = render(car, **sp)
             idx = outline(quantize(mat, sh))

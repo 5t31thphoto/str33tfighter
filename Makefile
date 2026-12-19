@@ -8,7 +8,8 @@ libsfx_dir      := libSFX
 src             := src/main.s
 src_smp         = $(nothing)
 src_gsu         = $(nothing)
-headers         := $(wildcard src/*.i src/*.s) data/gen.inc data/gen_const.inc data/banks.inc
+smp_overlays    := Audio            # SPC700 sound driver -> Audio.bin
+headers         := $(wildcard src/*.i src/*.s Audio/*.inc) data/gen.inc data/gen_const.inc data/banks.inc
 derived_files   := data/gen.inc data/gen_const.inc data/banks.inc
 clean_dirs      := data
 

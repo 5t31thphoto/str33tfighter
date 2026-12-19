@@ -34,3 +34,7 @@ RowTimes384:
 ZeroBlock:      .res STAR_ROWS_SIZE, 0
 
 .include "data/banks.inc"
+
+; SPC700 sound driver + samples (Audio/, linked to Audio.bin by libSFX)
+.segment "ROM31"
+incbin  AudioBin, "Audio.bin"

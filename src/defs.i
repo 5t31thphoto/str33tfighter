@@ -49,6 +49,8 @@ FR_HIT          = 2
 FR_LEAN         = 3
 FR_ROLL0        = 4                     ; 7 frames, 45 deg steps
 ROLL_STEPS      = 7
+FR_WHIP1        = 11                    ; handbrake: tail swinging out
+FR_WHIP2        = 12                    ; handbrake: tail fully out (hit)
 
 DOOR_NONE       = $FFFF
 DOOR_HALF       = 0                     ; tile offsets between the two door slots
@@ -115,3 +117,11 @@ OBJ_PAL_P1      = 0 << 1
 OBJ_PAL_P2      = 1 << 1
 OBJ_PAL_MISC    = 2 << 1
 OBJ_PAL_FLASH   = 3 << 1
+
+; Sound effect ids (match Audio/Driver.s700 Sfx tables; higher = higher priority)
+SFX_BLIP        = 1
+SFX_JUMP        = 2
+SFX_WHOOSH      = 3
+SFX_CLANK       = 4
+SFX_HIT         = 5
+SFX_CRASH       = 6

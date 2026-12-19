@@ -25,7 +25,7 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 |---|---|
 | A / Up | Jump |
 | Y | Door Slap (light) |
-| B | Body Check (medium lunge) |
+| B | Handbrake Whip: yank the handbrake and swing the tail into the opponent |
 | X | Exhaust Blast (projectile, one per car on screen) |
 | L | Brake-Check Throw (unblockable, close range) |
 | R | Nitro Ram (fast lunge with exhaust flames) |
@@ -50,13 +50,23 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 | | ← → + Y | Strake Razor (2 hits) |
 | | ↓ ↓ + X | Rosso Inferno (slow, beats other projectiles) |
 
-**Combos:** when Door Slap connects (hit or block), you can cancel it into Body Check or a special. Body Check can cancel into a special. Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter.
+**Combos:** when Door Slap connects (hit or block), you can cancel it into Handbrake Whip or a special. The whip can cancel into a special. Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter.
 
 **Other:** cars can jump over each other and switch sides. Ground attacks pass under a car that's airborne. Throws beat block, and jumping beats throws and projectiles.
 
 Start begins a best-of-3 match. Hold Select to fast-forward the day/night cycle.
 
 The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. Each car's special list (`SpecP1` / `SpecP2`) is a table of taps, button and move id, so adding a special takes one row.
+
+## Sound
+
+The SPC700 runs a custom driver (`Audio/Driver.s700`) that composes a lofi/vaporwave track live, so it never repeats exactly:
+- rootless 7th/9th electric-piano chords from a pool of progressions in F, with a new progression every 4 bars;
+- random comping and bass patterns each bar, and a pentatonic random-walk melody;
+- swung boom-bap drums with humanized hats and quiet vinyl-crackle pops;
+- the echo unit with a soft low-pass FIR.
+
+Voice 7 plays sound effects. The game queues them with `PlaySfx`, which writes the id to APU port 0 and a new sequence number to port 1. The instruments and effects are synthesized and BRR-encoded by `tools/make_audio.py` (outputs are committed).
 
 ## How it works
 

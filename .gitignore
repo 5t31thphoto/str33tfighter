@@ -8,3 +8,5 @@
 *.dnfo
 __pycache__/
 /_site/
+/Audio.bin
+/Audio.sym

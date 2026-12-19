@@ -5,7 +5,7 @@
 ; GROUND                                 AIR (after a jump)
 ;   A / Up  Jump                           L / R  Barrel Roll left / right
 ;   Y  Door Slap      (light)              Y      Air Door Chop
-;   B  Body Check     (medium)             B      Dive Slam (shockwave on landing)
+;   B  Handbrake Whip (tail swing)         B      Dive Slam (shockwave on landing)
 ;   X  Exhaust Blast  (projectile)         X      Air Blast
 ;   L  Brake Check    (throw, beats block) Left/Right  drift
 ;   R  Nitro Ram      (fast lunge)
@@ -18,7 +18,7 @@
 ;   Testarossa:  Fwd, Fwd + B      Flat-12 Tornado (2 hits)
 ;                Back, Fwd + Y     Strake Razor (2 hits)
 ;                Down, Down + X    Rosso Inferno (beats other projectiles)
-; CANCELS (on contact): Door Slap -> Body Check or special; Body Check -> special
+; CANCELS (on contact): Door Slap -> Handbrake Whip or special; Whip -> special
 
 DIR_B           = 1
 DIR_F           = 2
@@ -29,7 +29,7 @@ MOTION_BUTTON   = 12                    ; max frames from last tap to the button
 CANCEL_GRACE    = 6                     ; frames after the active window that still cancel
 
 MOVE_DOOR       = 0
-MOVE_CHECK      = 2
+MOVE_WHIP       = 2                     ; B: handbrake, swing the tail into the opponent
 MOVE_BLAST      = 4
 MOVE_NITRO      = 6
 MOVE_THROW      = 8
@@ -56,15 +56,19 @@ DIVE_LAG        = 12
 ;-------------------------------------------------------------------------------
 ; Move data, indexed by move id.
 ;              door chk  blst nitr thrw hydr bigb splt shot torn razr infr
-MvStartup:  .word  4,   6,  10,   3,   4,   4,   4,   4,   6,   6,   3,  14
-MvActive:   .word  6,   8,   6,  14,   3,  23,  16,  22,   4,  21,  10,   6
+MvStartup:  .word  4,   5,  10,   3,   4,   4,   4,   4,   6,   6,   3,  14
+MvActive:   .word  6,   6,   6,  14,   3,  23,  16,  22,   4,  21,  10,   6
 MvRecover:  .word 12,  14,  18,  18,  22,  12,  20,  16,  16,  12,  16,  22
 MvDamage:   .word  8,  11,   9,  13,  14,  14,  16,   5,  12,   9,   7,  15
-MvReach:    .word 108, 100,  0, 100, 100, 104, 100, 110,   0, 112, 104,   0
-MvDash:     .word  0,  56,   0,  96,   0,  40, 112,   8,   0,  48,  80,   0
+MvReach:    .word 108, 104,  0, 100, 100, 104, 100, 110,   0, 112, 104,   0
+MvDash:     .word  0,  24,   0,  96,   0,  40, 112,   8,   0,  48,  80,   0
 MvStun:     .word 16,  20,  18,  22,  16,  24,  26,  12,  20,  18,  14,  24
-MvKnock:    .word 40,  56,  40,  72,  64,  64,  88,  24,  56,  56,  48,  64
-MvFrame:    .word FR_IDLE, FR_LEAN, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE
+MvKnock:    .word 40,  64,  40,  72,  64,  64,  88,  24,  56,  56,  48,  64
+MvFrame:    .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; startup
+            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
+MvFrameA:   .word FR_IDLE, FR_WHIP2, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; active
+            .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
+MvFrameR:   .word FR_IDLE, FR_WHIP1, FR_BRAKE, FR_LEAN, FR_BRAKE, FR_IDLE      ; recovery
             .word FR_LEAN, FR_IDLE, FR_BRAKE, FR_IDLE, FR_LEAN, FR_BRAKE
 MvDoor:     .word  1,   0,   0,   0,   0,   0,   0,   1,   0,   0,   0,   0
 MvKind:     .word K_MELEE, K_MELEE, K_BLAST, K_NITRO, K_THROW, K_AIR
@@ -161,6 +165,7 @@ ResetPlayers:
         stz     p_block,x
         stz     p_hits,x
         stz     p_flames,x
+        stz     p_smoke,x
         stz     p_combo,x
         stz     p_d1,x
         stz     p_d2,x
@@ -212,6 +217,8 @@ StTitle:
         ora     joy_trig+2
         and     #JOY_START
         beq     :+
+        lda     #SFX_BLIP
+        jsr     PlaySfx
         stz     p_wins
         stz     p_wins+2
         lda     #1
@@ -337,6 +344,7 @@ PlayerUpdate:
         beq     :+
         dec     p_flash,x
 :       stz     p_flames,x
+        stz     p_smoke,x
         lda     p_facing,x              ; sprite mirror follows facing unless a move overrides
         sta     p_vflip,x
 
@@ -547,7 +555,7 @@ PsIdle:
         jmp     StartMove
 :       bit     #JOY_B
         beq     :+
-        lda     #MOVE_CHECK
+        lda     #MOVE_WHIP
         jmp     StartMove
 :       bit     #JOY_X
         beq     :+
@@ -592,6 +600,8 @@ StartMove:
 
 StartJump:
         RW_assume a16i16
+        lda     #SFX_JUMP
+        jsr     PlaySfx
         lda     #PS_AIR
         sta     p_state,x
         stz     p_air,x
@@ -655,10 +665,10 @@ PsAttack:
         lda     MvCancel,y
         cmp     #1
         bne     @nocancel
-        lda     f_trig                  ; light chains into medium
+        lda     f_trig                  ; light chains into the whip
         and     #JOY_B
         beq     @nocancel
-        lda     #MOVE_CHECK
+        lda     #MOVE_WHIP
         jmp     StartMove
 @nocancel:
         ldy     p_move,x
@@ -676,9 +686,26 @@ PsAttack:
 :       sta     p_vx,x
 :       ldy     p_move,x
 
-        ; ---- sprite frame, lift (ground-started air moves)
-        lda     MvFrame,y
-        sta     p_frame,x
+        ; ---- sprite frame per phase, lift (ground-started air moves)
+        lda     f_phase
+        beq     @fs
+        cmp     #1
+        beq     @fa
+        lda     MvFrameR,y
+        bra     @fset
+@fa:    lda     MvFrameA,y
+        bra     @fset
+@fs:    lda     MvFrame,y
+@fset:  sta     p_frame,x
+        ; tyre smoke while the handbrake whip is out
+        stz     p_smoke,x
+        cpy     #MOVE_WHIP
+        bne     :+
+        lda     f_phase
+        beq     :+
+        lda     #1
+        sta     p_smoke,x
+:
         stz     p_lift,x
         lda     f_phase
         cmp     #2
@@ -1181,6 +1208,8 @@ ApplyHit:
         lda     p_block,y
         beq     @hurt
 @blocked:
+        lda     #SFX_CLANK
+        jsr     PlaySfx
         lda     #PS_BLOCK
         sta     p_state,y
         lda     f_stun
@@ -1206,6 +1235,8 @@ ApplyHit:
         rts
 
 @hurt:  ; combo counter: hits landing on a reeling car keep the combo going
+        lda     #SFX_HIT
+        jsr     PlaySfx
         lda     f_was
         cmp     #PS_HIT
         beq     :+
@@ -1252,7 +1283,9 @@ ApplyHit:
         sta     p_hp,y
         jmp     ShowCombo
 
-@ko:    lda     #0
+@ko:    lda     #SFX_CRASH
+        jsr     PlaySfx
+        lda     #0
         sta     p_hp,y
         sta     p_lift,y
         lda     #PS_KO
@@ -1290,6 +1323,8 @@ ShowCombo:
 ; Projectiles: one per car. Spawned on the first active frame of a blast move.
 SpawnProjectile:
         RW_assume a16i16
+        lda     #SFX_WHOOSH
+        jsr     PlaySfx
         lda     #1
         sta     p_hits,x
         sta     p_proj_on,x

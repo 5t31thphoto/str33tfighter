@@ -120,6 +120,7 @@ p_vflip:        .res 4          ; sprite mirror (usually = facing)
 p_hits:         .res 4          ; hits/attempts landed by the current move
 p_nexthit:      .res 4
 p_flames:       .res 4          ; exhaust flames this frame
+p_smoke:        .res 4          ; tyre smoke this frame
 p_combo:        .res 4
 p_d1:           .res 4          ; motion input history (older / newer tap)
 p_d2:           .res 4
@@ -141,6 +142,8 @@ p_proj_big:     .res 4
 p_proj_lift:    .res 4
 p_proj_x0:      .res 4          ; spawn point (muzzle flare)
 frame_count:    .res 2
+sfx_req:        .res 2
+sfx_seq:        .res 2
 combo_timer:    .res 2
 
 car_left:       .res 2          ; DrawCar scratch
@@ -189,6 +192,10 @@ Main:
         VRAM_memcpy VRAM_BG3_TILES, Bg3Tiles,  Bg3Tiles_SIZE
         VRAM_memcpy VRAM_OBJ,       ObjVram,   ObjVram_SIZE
         CGRAM_memcpy 0, CgramKeys, 512
+
+        ; ---- sound: upload the SPC700 driver + samples and start it
+        SMP_ready
+        SMP_exec $0200, AudioBin, sizeof_AudioBin, $0200
 
         ; ---- PPU setup
         lda     #$09                    ; mode 1, BG3 priority tiles on top
@@ -278,6 +285,7 @@ MainLoop:
         jsr     BuildOam
         jsr     HudUpdate
 
+        jsr     SendSfx
         lda     #1
         sta     nmi_ready
 :       lda     nmi_ready               ; busy-wait: VBL clears the flag
@@ -381,6 +389,28 @@ InitWinBuffers:
         bcc     :-
         beq     :-
         rts
+
+;-------------------------------------------------------------------------------
+; Sound effects: PlaySfx (a16, a = SFX_* id) queues one per frame, highest id
+; wins; SendSfx hands it to the SPC700 (id on port 0, new sequence on port 1).
+PlaySfx:
+        RW_assume a16i16
+        cmp     sfx_req
+        bcc     :+
+        sta     sfx_req
+:       rts
+
+SendSfx:
+        RW_assume a8i16
+        lda     sfx_req
+        beq     :+
+        sta     APUIO0
+        inc     sfx_seq
+        lda     sfx_seq
+        sta     APUIO1
+        stz     sfx_req
+        stz     sfx_req+1
+:       rts
 
 ;-------------------------------------------------------------------------------
 ReadInput:

@@ -1,0 +1,457 @@
+; Str33t Fighter - SPC700 sound driver
+; A generative lofi/vaporwave band that never plays the same way twice, plus
+; one SFX voice the game triggers through the APU ports.
+;
+;   voices 0-2  electric piano, rootless 7th/9th chord voicings
+;   voice  3    bass (roots / octaves)
+;   voice  4    electric piano melody (pentatonic random walk)
+;   voice  5    kick
+;   voice  6    snare / hats / vinyl crackle pops
+;   voice  7    sound effects
+;
+; Every 4 bars a chord progression is drawn from a pool; every bar draws new
+; comping, bass and kick patterns. The SNES echo unit with a soft low-pass FIR
+; gives the washed-out tape-room feel. Timer 0 ticks at 250 Hz; 16ths swing.
+;
+; SFX protocol (CPU side): write the sound id to APUIO0, then increment APUIO1.
+
+.include "libSFX.i"
+.import Directory
+.include "Audio/gen_tables.inc"
+
+LONG_TICKS      = 58            ; swung 16ths, ~72 BPM
+SHORT_TICKS     = 46
+SFX_COUNT       = 6
+
+.segment "ZEROPAGE"
+seed:           .res 2
+tick:           .res 1
+step:           .res 1
+bar:            .res 1
+prog:           .res 1
+chord:          .res 1          ; byte offset of the current chord in Chords
+compi:          .res 1
+kicki:          .res 1
+bassi:          .res 1
+mel:            .res 1
+lastseq:        .res 1
+kon:            .res 1
+tmp:            .res 1
+vol:            .res 1
+
+.segment "MAIN"
+Start:
+        mov     x, #$ef
+        mov     sp, x
+        DSP_set FLG,   #$60     ; mute, echo writes off while we set up
+        DSP_set KON,   #$00
+        DSP_set KOF,   #$ff
+        DSP_set DIR,   #>Directory
+        DSP_set NON,   #$00
+        DSP_set PMON,  #$00
+        DSP_set MVOLL, #$5c
+        DSP_set MVOLR, #$5c
+        DSP_set EVOLL, #$00
+        DSP_set EVOLR, #$00
+        DSP_set ESA,   #$d0     ; echo buffer $d000-$f7ff
+        DSP_set EDL,   #5       ; 80 ms
+        DSP_set EFB,   #$50
+        DSP_set EON,   #%01010111
+        DSP_set FIR0,  #$40     ; soft low-pass on the echo
+        DSP_set FIR1,  #$20
+        DSP_set FIR2,  #$10
+        DSP_set FIR3,  #$08
+        DSP_set FIR4,  #$04
+        DSP_set FIR5,  #$02
+        DSP_set FIR6,  #$01
+        DSP_set FIR7,  #$00
+
+        ; voice setup: source, ADSR, volume
+        mov     x, #0
+@vinit: mov     a, x
+        xcn     a
+        or      a, #$04
+        mov     DSPADDR, a
+        mov     a, !VSrc+x
+        mov     DSPDATA, a
+        inc     DSPADDR
+        mov     a, !VAdsr1+x
+        mov     DSPDATA, a
+        inc     DSPADDR
+        mov     a, !VAdsr2+x
+        mov     DSPDATA, a
+        mov     a, x
+        xcn     a
+        mov     DSPADDR, a
+        mov     a, !VVolL+x
+        mov     DSPDATA, a
+        inc     DSPADDR
+        mov     a, !VVolR+x
+        mov     DSPDATA, a
+        inc     x
+        cmp     x, #8
+        bne     @vinit
+
+        ; drum voices play their 16 kHz samples at pitch $0800
+        mov     x, #5
+        mov     a, #$08
+        call    !SetPitchHi
+
+        ; timer 0 at 250 Hz, clear the CPU ports
+        mov     T0DIV, #32
+        mov     CONTROL, #$31
+
+        ; let the DSP clear the echo buffer region before enabling echo writes
+        mov     tmp, #80
+@wait:  mov     a, T0OUT
+        beq     @wait
+        dec     tmp
+        bne     @wait
+
+        DSP_set KOF,   #$00
+        DSP_set FLG,   #$00     ; unmute, echo writes on
+        DSP_set EVOLL, #$26
+        DSP_set EVOLR, #$26
+
+        mov     seed, #$a5
+        mov     seed+1, #$5a
+        mov     tick, #1
+        mov     step, #0
+        mov     bar, #0
+        mov     prog, #0
+        mov     mel, #3
+        mov     a, CPUIO1
+        mov     lastseq, a
+
+Loop:
+        mov     a, T0OUT
+        beq     Loop
+        mov     kon, #0
+        call    !PollSfx
+        dec     tick
+        bne     @nostep
+        call    !Step
+@nostep:
+        mov     a, kon
+        beq     Loop
+        DSP_set KON, a
+        bra     Loop
+
+;-------------------------------------------------------------------------------
+; 16-bit Galois LFSR; returns a = low byte
+Rand:
+        lsr     seed+1
+        ror     seed
+        bcc     @nx
+        mov     a, seed+1
+        eor     a, #$b4
+        mov     seed+1, a
+@nx:    mov     a, seed
+        ret
+
+; x = voice, a = note index (MIDI - 24): set pitch, queue key-on
+PlayNote:
+        mov     y, a
+        mov     a, x
+        xcn     a
+        or      a, #$02
+        mov     DSPADDR, a
+        mov     a, !PitchLo+y
+        mov     DSPDATA, a
+        inc     DSPADDR
+        mov     a, !PitchHi+y
+        mov     DSPDATA, a
+        mov     a, !VoiceBit+x
+        or      a, kon
+        mov     kon, a
+        ret
+
+; x = voice, a = pitch high byte (low byte 0)
+SetPitchHi:
+        push    a
+        mov     a, x
+        xcn     a
+        or      a, #$02
+        mov     DSPADDR, a
+        mov     DSPDATA, #0
+        inc     DSPADDR
+        pop     a
+        mov     DSPDATA, a
+        ret
+
+; x = voice, a = source number
+SetSrc:
+        push    a
+        mov     a, x
+        xcn     a
+        or      a, #$04
+        mov     DSPADDR, a
+        pop     a
+        mov     DSPDATA, a
+        ret
+
+; x = voice, a = volume (both channels)
+SetVol:
+        push    a
+        mov     a, x
+        xcn     a
+        mov     DSPADDR, a
+        pop     a
+        mov     DSPDATA, a
+        inc     DSPADDR
+        mov     DSPDATA, a
+        ret
+
+; queue key-on for voice 6
+Kon6:
+        mov     a, kon
+        or      a, #$40
+        mov     kon, a
+        ret
+
+;-------------------------------------------------------------------------------
+NewBar:
+        mov     a, bar
+        and     a, #3
+        bne     @samep
+        call    !Rand                   ; new progression every 4 bars
+        and     a, #3
+        mov     prog, a
+@samep: mov     a, prog
+        asl     a
+        asl     a
+        mov     tmp, a
+        mov     a, bar
+        and     a, #3
+        clrc
+        adc     a, tmp
+        asl     a
+        asl     a
+        mov     chord, a
+        call    !Rand
+        and     a, #3
+        mov     compi, a
+        call    !Rand
+        and     a, #1
+        mov     kicki, a
+        call    !Rand
+        and     a, #3
+        mov     bassi, a
+        ret
+
+Step:
+        mov     a, step                 ; swing: long / short 16ths
+        and     a, #1
+        beq     @even
+        mov     tick, #SHORT_TICKS
+        bra     @timed
+@even:  mov     tick, #LONG_TICKS
+@timed: mov     a, step
+        bne     @inbar
+        call    !NewBar
+@inbar:
+        ; ---- chord stabs (voices 0-2)
+        mov     a, compi
+        xcn     a
+        clrc
+        adc     a, step
+        mov     y, a
+        mov     a, !CompPat+y
+        beq     @nochord
+        mov     y, chord
+        mov     a, !Chords+1+y
+        mov     x, #0
+        call    !PlayNote
+        mov     y, chord
+        mov     a, !Chords+2+y
+        mov     x, #1
+        call    !PlayNote
+        mov     y, chord
+        mov     a, !Chords+3+y
+        mov     x, #2
+        call    !PlayNote
+@nochord:
+        ; ---- bass (voice 3): sample is an octave down, so index + 12
+        mov     a, bassi
+        xcn     a
+        clrc
+        adc     a, step
+        mov     y, a
+        mov     a, !BassPat+y
+        beq     @nobass
+        mov     tmp, a
+        mov     y, chord
+        mov     a, !Chords+y
+        clrc
+        adc     a, #12
+        mov     y, tmp
+        cmp     y, #2
+        bne     @root
+        clrc
+        adc     a, #12
+@root:  mov     x, #3
+        call    !PlayNote
+@nobass:
+        ; ---- kick (voice 5)
+        mov     a, kicki
+        xcn     a
+        clrc
+        adc     a, step
+        mov     y, a
+        mov     a, !KickPat+y
+        beq     @nokick
+        mov     a, kon
+        or      a, #$20
+        mov     kon, a
+@nokick:
+        ; ---- snare / hats / crackle (voice 6)
+        mov     y, step
+        mov     a, !SnarePat+y
+        beq     @hat
+        mov     x, #6
+        mov     a, #3
+        call    !SetSrc
+        mov     a, #$08
+        call    !SetPitchHi
+        mov     a, #$44
+        call    !SetVol
+        call    !Kon6
+        bra     @drums_done
+@hat:   mov     y, step
+        mov     a, !HatPat+y
+        beq     @crackle
+        mov     vol, a
+        call    !Rand                   ; humanize hat velocity
+        and     a, #$07
+        clrc
+        adc     a, vol
+        mov     vol, a
+        mov     x, #6
+        mov     a, #4
+        call    !SetSrc
+        mov     a, #$10
+        call    !SetPitchHi
+        mov     a, vol
+        call    !SetVol
+        call    !Kon6
+        bra     @drums_done
+@crackle:
+        call    !Rand                   ; quiet vinyl pops
+        and     a, #$0f
+        bne     @drums_done
+        mov     x, #6
+        mov     a, #4
+        call    !SetSrc
+        call    !Rand
+        and     a, #$0f
+        or      a, #$18
+        call    !SetPitchHi
+        mov     a, #$0a
+        call    !SetVol
+        call    !Kon6
+@drums_done:
+        ; ---- melody (voice 4): sparse pentatonic random walk on 8ths
+        mov     a, step
+        and     a, #1
+        bne     @nomel
+        call    !Rand
+        and     a, #3
+        bne     @nomel
+        call    !Rand
+        and     a, #3
+        mov     y, a
+        mov     a, mel
+        clrc
+        adc     a, !MelDelta+y
+        bmi     @mlo
+        cmp     a, #8
+        bcc     @mok
+        mov     a, #6
+        bra     @mok
+@mlo:   mov     a, #1
+@mok:   mov     mel, a
+        mov     y, a
+        mov     a, !MelScale+y
+        mov     x, #4
+        call    !PlayNote
+@nomel:
+        inc     step
+        mov     a, step
+        cmp     a, #16
+        bne     @done
+        mov     step, #0
+        inc     bar
+@done:  ret
+
+;-------------------------------------------------------------------------------
+; SFX: CPU writes id to port 0, then a new sequence number to port 1.
+PollSfx:
+        mov     a, CPUIO1
+        cmp     a, CPUIO1               ; read until stable
+        bne     PollSfx
+        cmp     a, lastseq
+        beq     @out
+        mov     lastseq, a
+        mov     a, CPUIO0
+        beq     @out
+        dec     a
+        cmp     a, #SFX_COUNT
+        bcs     @out
+        mov     x, a
+        mov     a, !SfxSrc+x
+        push    x
+        mov     x, #7
+        call    !SetSrc
+        pop     x
+        mov     a, !SfxPitch+x
+        push    x
+        mov     x, #7
+        call    !SetPitchHi
+        pop     x
+        mov     a, !SfxVol+x
+        mov     x, #7
+        call    !SetVol
+        mov     a, kon
+        or      a, #$80
+        mov     kon, a
+@out:   ret
+
+;-------------------------------------------------------------------------------
+.segment "DATA"
+VoiceBit:   .byte $01, $02, $04, $08, $10, $20, $40, $80
+;                 ep0  ep1  ep2  bass mel  kick v6   sfx
+VSrc:       .byte 0,   0,   0,   1,   0,   2,   3,   5
+VAdsr1:     .byte $cf, $cf, $cf, $df, $bf, $8f, $8f, $8f
+VAdsr2:     .byte $6d, $6d, $6d, $8e, $8c, $e0, $e0, $e0
+VVolL:      .byte $28, $1a, $22, $40, $1a, $50, $30, $62
+VVolR:      .byte $1a, $28, $22, $40, $26, $50, $30, $62
+
+; 4 progressions x 4 chords: bass root, then three rootless voicing notes
+; (note index = MIDI - 24), all in F major
+Chords:
+        .byte 17, 33, 40, 43,   16, 31, 35, 38,   14, 29, 36, 40,   12, 28, 35, 38   ; Fmaj7 Em7 Dm9 Cmaj9
+        .byte 10, 26, 33, 36,    9, 36, 40, 43,    7, 34, 38, 41,   12, 28, 34, 38   ; Bbmaj7 Am7 Gm7 C9
+        .byte 14, 29, 33, 36,    7, 29, 35, 38,   12, 28, 31, 35,    9, 31, 36, 40   ; Dm7 G7 Cmaj7 Am7
+        .byte  7, 34, 38, 45,   12, 28, 34, 45,   17, 33, 40, 43,   14, 36, 41, 45   ; Gm9 C13 Fmaj9 Dm7
+
+MelScale:   .byte 41, 43, 45, 48, 50, 53, 55, 57          ; F major pentatonic, F4..A5
+MelDelta:   .byte $ff, $01, $fe, $02
+
+CompPat:    .byte 1,0,0,0, 0,0,0,0, 0,0,1,0, 0,0,0,0
+            .byte 1,0,0,0, 0,0,1,0, 0,0,0,0, 1,0,0,0
+            .byte 1,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0
+            .byte 1,0,0,1, 0,0,0,0, 1,0,0,0, 0,0,0,0
+BassPat:    .byte 1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0
+            .byte 1,0,0,0, 0,0,0,0, 1,0,0,0, 0,0,2,0
+            .byte 1,0,0,0, 0,0,1,0, 0,0,0,2, 0,0,0,0
+            .byte 1,0,0,2, 0,0,0,0, 1,0,1,0, 0,0,0,0
+KickPat:    .byte 1,0,0,0, 0,0,0,1, 0,0,1,0, 0,0,0,0
+            .byte 1,0,0,1, 0,0,0,0, 1,0,0,1, 0,0,0,0
+SnarePat:   .byte 0,0,0,0, 1,0,0,0, 0,0,0,0, 1,0,0,0
+HatPat:     .byte $16,0,$0e,0, $18,0,$0e,0, $16,0,$0e,0, $18,0,$0e,$0a
+
+; SFX ids 1..6 (higher id = higher priority on the CPU side)
+;                 blip  jump  whoosh clank hit   crash
+SfxSrc:     .byte 9,    10,   7,     6,    5,    8
+SfxPitch:   .byte $08,  $08,  $08,   $08,  $08,  $08
+SfxVol:     .byte $40,  $4c,  $5c,   $58,  $68,  $74

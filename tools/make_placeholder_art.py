@@ -316,6 +316,17 @@ def spark(k):
     return im
 
 
+def smoke(k):
+    """Tyre smoke puff."""
+    im = Image.new('P', (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    r = 4 + 2 * k
+    d.ellipse((8 - r, 10 - r, 8 + r, 10 + r // 2 + 2), fill=4)
+    d.ellipse((8 - r + 2, 10 - r + 1, 8 + r - 3, 10), fill=3)
+    d.ellipse((3, 9, 7, 13), fill=14)
+    return im
+
+
 def fireball(k):
     """Exhaust blast projectile, travelling right (mirrored in game for left)."""
     im = Image.new('P', (16, 16), 0)
@@ -454,6 +465,7 @@ def main():
         save_indexed(fireball(k), MISC_PAL, f'{ROOT}/sprites/fireball_{k}.png')
     for k in range(2):
         save_indexed(nitro(k), MISC_PAL, f'{ROOT}/sprites/nitro_{k}.png')
+        save_indexed(smoke(k), MISC_PAL, f'{ROOT}/sprites/smoke_{k}.png')
     save_indexed(mountains(), MTN_PAL, f'{ROOT}/bg/mountains.png')
     save_indexed(font(), BG3_PAL, f'{ROOT}/bg/font.png')
     print('placeholder art written to', os.path.abspath(ROOT))

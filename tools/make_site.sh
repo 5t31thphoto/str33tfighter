@@ -13,7 +13,7 @@ pv --kf 34 --curve 30 --p2 6 --p2lift 34 --text ""                              
 cat > _site/CONTROLS.txt <<'TXT'
 STR33T FIGHTER - controls (both pads)
 
-GROUND   A jump | Y door slap | B body check | X exhaust blast
+GROUND   A jump | Y door slap | B handbrake whip | X exhaust blast
          L brake-check throw (beats block) | R nitro ram | hold back = block
 AIR      L / R barrel roll left / right | Y air door chop | B dive slam | X air blast
 SPECIALS (taps relative to facing, then the button)
@@ -24,7 +24,7 @@ SPECIALS (taps relative to facing, then the button)
   Testarossa  Fwd, Fwd + B      Flat-12 Tornado
               Back, Fwd + Y     Strake Razor
               Down, Down + X    Rosso Inferno
-COMBOS   Door Slap -> Body Check -> special, on contact
+COMBOS   Door Slap -> Handbrake Whip -> special, on contact
 START begins a match (best of 3). Hold SELECT to fast-forward the time of day.
 TXT
 zip -j -q _site/str33tfighter.zip str33tfighter.sfc _site/CONTROLS.txt
