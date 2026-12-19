@@ -11,6 +11,7 @@ How the engine would draw the tunnel:
           darkens a frame around it; the facade is BG2 rows below the horizon
 Usage: python3 tools/mockup_tunnel.py  ->  /tmp/mock_tunnel.png, /tmp/mock_gantry.png
 """
+import os
 import subprocess
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont

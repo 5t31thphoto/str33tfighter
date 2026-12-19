@@ -26,12 +26,17 @@ WorldInit:
         ldx     #0
         lda     #POST_SPACING
 :       sta     post_z,x
+        stz     obj_kind,x              ; lamps to start with
         clc
         adc     #POST_SPACING
         inx
         inx
         cpx     #POST_COUNT*2
         bne     :-
+        stz     obj_near
+        stz     obj_seq
+        stz     bb_ad
+        stz     bb_side
         RW a8
         rts
 
@@ -177,7 +182,8 @@ WorldUpdate:
         adc     cloud_scroll
         sta     cloud_scroll
 
-        ; ---- roadside posts move toward the camera and recycle
+        ; ---- roadside objects move toward the camera; one passing the camera
+        ; goes back to the horizon as the next object in the pattern
         ldx     #0
 @post:  lda     post_z,x
         sec
@@ -186,13 +192,68 @@ WorldUpdate:
         bcs     :+
         clc
         adc     #POST_SPACING*POST_COUNT
+        sta     post_z,x
+        jsr     NewRoadside
+        bra     :++
 :       sta     post_z,x
-        inx
+:       inx
         inx
         cpx     #POST_COUNT*2
         bne     @post
 
         RW a8
+        rts
+
+;-------------------------------------------------------------------------------
+; Slot x (slot*2) just went back to the horizon: give it the next pattern entry.
+NewRoadside:
+        RW_assume a16i16
+        lda     obj_seq
+        inc     a
+        cmp     #ROADSIDE_LEN
+        bcc     :+
+        lda     #0
+:       sta     obj_seq
+        tay
+        lda     RoadsidePattern,y
+        and     #$00FF
+        cmp     #1
+        beq     @bb
+        cmp     #2
+        beq     @sign
+@lamp:  lda     #0
+        bra     @set
+@bb:    lda     bb_ad                   ; ads rotate, sides alternate
+        inc     a
+        cmp     #3
+        bcc     :+
+        lda     #0
+:       sta     bb_ad
+        asl
+        asl
+        asl
+        asl
+        ora     #1
+        sta     tmp0
+        lda     bb_side
+        eor     #4
+        sta     bb_side
+        ora     tmp0
+        bra     @set
+@sign:  lda     curve_target            ; chevrons on the outside of the curve
+        beq     @lamp
+        bmi     :+
+        lda     #2                      ; right-hand curve: left side, arrows right
+        bra     @set
+:       lda     #2 | 4                  ; left-hand curve: right side, arrows left
+@set:   sta     obj_kind,x
+        lda     obj_near                ; ring order: the next slot is now nearest
+        inc     a
+        inc     a
+        cmp     #POST_COUNT*2
+        bcc     :+
+        lda     #0
+:       sta     obj_near
         rts
 
 ;-------------------------------------------------------------------------------

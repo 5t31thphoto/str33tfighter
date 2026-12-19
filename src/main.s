@@ -88,6 +88,30 @@ bg2_scroll:     .res 2
 cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
 mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
 post_z:         .res POST_COUNT*2
+obj_kind:       .res POST_COUNT*2   ; bits 0-1 type (0 lamps, 1 billboard, 2 sign), bit 2 right side, bits 4-5 ad
+obj_seq:        .res 2          ; position in RoadsidePattern
+obj_near:       .res 2          ; slot*2 of the nearest object (ring order)
+bb_ad:          .res 2          ; next billboard's ad (0-2)
+bb_side:        .res 2          ; next billboard's side (0 / 4)
+bb_want:        .res 2          ; streamed billboard wanted: ad*4 + cls-2 ($FFFF none)
+bb_vram:        .res 2          ; ... and the one in VRAM
+bb_set:         .res 2          ; this frame's nearest big billboard claimed the slot
+sky_want:       .res 2          ; 0 sun / 1 moon in the shared sky slot
+sky_vram:       .res 2
+door_vram:      .res 4          ; per player: door pose in its slot (DOOR_NONE = none)
+rs_i:           .res 2          ; DrawRoadside scratch
+rs_n:           .res 2
+rs_s:           .res 2
+rs_yg:          .res 2
+rs_cx:          .res 2
+rs_kind:        .res 2
+rs_p:           .res 2
+rs_dx:          .res 2
+rs_x:           .res 2
+rs_big:         .res 2
+rs_cls:         .res 2
+rs_flip:        .res 2
+rs_top:         .res 2
 
 joy_cont:       .res 4
 joy_trig:       .res 4
@@ -546,46 +570,13 @@ SetupCars:
         cpx     #4
         bne     @pl
 
-        stz     tmp2                    ; 16 door rows: 2 players x 2 doors x 4 rows
-@door:  lda     tmp2
-        and     #$0010
-        lsr
-        lsr
-        lsr
-        tax                             ; player 0 / 2
-        lda     p_car,x
-        xba
-        asl
-        asl                             ; car * 1024
-        sta     tmp0
-        lda     tmp2
-        and     #$000F                  ; (door*4 + row) * 2  ->  * 64 = * 128 per row
-        asl
-        asl
-        asl
-        asl
-        asl
-        asl
-        clc
-        adc     tmp0
-        clc
-        adc     #.loword(DoorTiles)
-        sta     A1T6L
-        ldx     tmp2
-        lda     DoorRowVram,x
-        tax
-        RW a8
-        lda     #^DoorTiles
-        sta     A1B6
-        ldy     #128
-        jsr     DmaVramPrepared
-        RW a16
-        lda     tmp2
-        clc
-        adc     #2
-        sta     tmp2
-        cmp     #32
-        bne     @door
+        lda     #DOOR_NONE              ; door poses stream in when used
+        sta     door_vram
+        sta     door_vram+2
+        sta     bb_want                 ; no billboard streamed yet
+        sta     bb_vram
+        stz     sky_want                ; the OBJ image starts with the sun in the sky slot
+        stz     sky_vram
         RW a8
         rts
 
@@ -913,6 +904,26 @@ ScheduleUpload:
         lda     #UPL_HUD
         sta     upl_kind
         bra     @done
+:       lda     sky_want                ; small streamed sprites next: sky slot,
+        cmp     sky_vram                ; door slots, billboard blocks
+        beq     :+
+        sta     sky_vram
+        lda     #UPL_SKY
+        sta     upl_kind
+        bra     @done
+:       ldx     #0
+        jsr     @door
+        bcs     @done
+        ldx     #2
+        jsr     @door
+        bcs     @done
+        lda     bb_want
+        cmp     bb_vram
+        beq     :+
+        sta     bb_vram
+        lda     #UPL_BB
+        sta     upl_kind
+        bra     @done
 :       ldx     upl_rr                  ; try player upl_rr first, then the other
         jsr     @try
         bcs     @done
@@ -937,6 +948,95 @@ ScheduleUpload:
         sec
         rts
 @no:    clc
+        rts
+
+@door:  RW_assume a16i16
+        lda     p_door,x
+        cmp     #DOOR_NONE
+        beq     @no
+        cmp     door_vram,x
+        beq     @no
+        sta     door_vram,x
+        stx     upl_player
+        lda     #UPL_DOOR
+        sta     upl_kind
+        sec
+        rts
+
+;-------------------------------------------------------------------------------
+; Streamed sprite blocks: 32x32 slots, 4 rows of 4 tiles (128 bytes) each.
+; In: A1T6/A1B6 = source, y = byte index of the first row address in BlkRows.
+.macro UPL_ROWS table, first, count
+.local loop
+        ldy     #first
+loop:   ldx     table,y
+        phy
+        ldy     #128
+        jsr     DmaVramPrepared
+        ply
+        iny
+        iny
+        cpy     #first + count * 2
+        bne     loop
+.endmacro
+
+UplSky:
+        RW_assume a8i16
+        RW a16
+        lda     sky_vram                ; sun / moon, 512 bytes each
+        xba
+        asl
+        clc
+        adc     #.loword(SkyObjTiles)
+        sta     A1T6L
+        RW a8
+        lda     #^SkyObjTiles
+        sta     A1B6
+        UPL_ROWS SkyRowVram, 0, 4
+        rts
+
+UplDoor:
+        RW_assume a8i16
+        RW a16
+        ldx     upl_player
+        lda     p_car,x                 ; DoorTiles + car * 1024 + pose * 512
+        xba
+        asl
+        asl
+        sta     tmp0
+        lda     door_vram,x             ; DOOR_HALF 0 / DOOR_OPEN 64
+        asl
+        asl
+        asl
+        clc
+        adc     tmp0
+        clc
+        adc     #.loword(DoorTiles)
+        sta     A1T6L
+        RW a8
+        lda     #^DoorTiles
+        sta     A1B6
+        cpx     #0
+        bne     :+
+        UPL_ROWS DoorRowVram, 0, 4
+        rts
+:       UPL_ROWS DoorRowVram, 8, 4
+        rts
+
+UplBB:
+        RW_assume a8i16
+        RW a16
+        lda     bb_vram                 ; BBTiles + n * 1024
+        xba
+        asl
+        asl
+        clc
+        adc     #.loword(BBTiles)
+        sta     A1T6L
+        RW a8
+        lda     #^BBTiles
+        sta     A1B6
+        UPL_ROWS BBRowVram, 0, 8
         rts
 
 ;-------------------------------------------------------------------------------
@@ -1079,7 +1179,7 @@ IrqSplit:
         rtl
 
 UploadJump:
-        .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar
+        .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar, UplSky, UplDoor, UplBB
 
 UplNone:
         rts

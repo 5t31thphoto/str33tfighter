@@ -84,7 +84,7 @@ BuildOam:
         jsr     DrawRollShadow
         ldx     #2
         jsr     DrawRollShadow
-        jsr     DrawPosts
+        jsr     DrawRoadside
         jsr     DrawSky
         RW a8
         rts
@@ -320,8 +320,9 @@ DrawCar:
         lda     p_door,x
         cmp     #DOOR_NONE
         beq     @cells
-        clc
-        adc     CarDoorTile,x           ; p_door is DOOR_HALF (0) or DOOR_OPEN (64)
+        cmp     door_vram,x             ; that pose's tiles not streamed in yet
+        bne     @cells
+        lda     CarDoorTile,x
         sta     tmp3
         lda     car_attr
         and     #$FF00
@@ -467,10 +468,15 @@ DrawRollShadow:
 
 ;-------------------------------------------------------------------------------
 ; Roadside posts: each z slot has a post on both shoulders.
-DrawPosts:
+DrawRoadside:
         RW_assume a16i16
-        ldx     #0
-@post:  phx
+        stz     oam_big
+        stz     bb_set
+        lda     obj_near                ; nearest first: it covers the farther ones
+        sta     rs_i
+        lda     #POST_COUNT
+        sta     rs_n
+@obj:   ldx     rs_i
         lda     post_z,x
         lsr
         lsr
@@ -478,107 +484,379 @@ DrawPosts:
         lsr
         lsr                             ; z >> 5
         cmp     #256
-        bcc     :+
-        jmp     @skip
-:       tay
+        bcs     @next
+        tay
         lda     SofZ,y
         and     #$00FF
         cmp     #ROAD_LINES
-        bcc     :+
-        jmp     @skip
-:
-        sta     tmp0                    ; s
-        tay
-        lda     PostOfS,y
-        and     #$00FF
-        cmp     #$00FF
-        beq     @skip
-        asl
-        tay                             ; post kind * 2
-        stz     oam_big                 ; posts are 16 wide (tall ones = two stacked 16x16)
-        lda     PostBig,y
-        sta     post_two
-        lda     PostTile,y
-        ora     #(OBJ_PRIO2 | OBJ_PAL_MISC) << 8
-        sta     oam_attr
-        ; sprite top = (screen line of s on this hill) - size + 1
-        lda     hill
+        bcs     @next
+        sta     rs_s
+        lda     hill                    ; ground line of s on this hill
         clc
         adc     #HILL_MAX
         xba
         lsr                             ; * 128
         clc
-        adc     tmp0
+        adc     rs_s
         tax
         lda     f:HillY,x
         and     #$00FF
-        inc     a
-        sec
-        sbc     PostSize,y
-        sta     oam_y
-        lda     #8
-        sta     tmp1                    ; half sprite width
-        ; offset from road centre: hw(s) * 1.25
-        lda     tmp0
+        sta     rs_yg
+        lda     rs_s                    ; road centre at that line
         asl
         tax
-        lda     HWTab,x
-        sta     tmp2
-        lsr
-        lsr
-        clc
-        adc     tmp2
-        sta     tmp2
-        ; centre x = 128 + road offset of s
         jsr     RoadOffS
         clc
         adc     #128
-        sta     tmp0
-        ; right post
-        clc
-        adc     tmp2
-        sec
-        sbc     tmp1
-        sta     oam_x
-        jsr     PostSprite
-        ; left post
-        lda     tmp0
-        sec
-        sbc     tmp2
-        sec
-        sbc     tmp1
-        sta     oam_x
-        jsr     PostSprite
-@skip:  plx
-        inx
-        inx
-        cpx     #POST_COUNT*2
-        beq     :+
-        jmp     @post
-:       rts
+        sta     rs_cx
+        ldx     rs_i
+        lda     obj_kind,x
+        sta     rs_kind
+        and     #3
+        asl
+        tax
+        jsr     (RsKindJump,x)
+@next:  lda     rs_i
+        inc     a
+        inc     a
+        cmp     #POST_COUNT*2
+        bcc     :+
+        lda     #0
+:       sta     rs_i
+        dec     rs_n
+        bne     @obj
+        stz     oam_big
+        rts
+
+RsKindJump:     .addr   RsLamps, RsBillboard, RsSign, RsLamps
 
 ;-------------------------------------------------------------------------------
-; One post: top 16x16, plus the lower 16x16 (tile + 2 rows) for tall posts.
-PostSprite:
+; Street lamps, a pair: arms reach over the road (right lamp mirrored).
+RsLamps:
         RW_assume a16i16
-        jsr     OamAdd
-        lda     post_two
+        ldy     rs_s
+        lda     LampP,y
+        and     #$00FF
+        sta     rs_p
+        lda     LampBig,y
+        and     #$00FF
+        sta     rs_big
+        lda     LampX,y
+        and     #$00FF
+        sta     rs_dx
+        lda     rs_cx
+        sec
+        sbc     rs_dx
+        sta     rs_x
+        stz     rs_flip
+        jsr     @one
+        lda     rs_cx
+        clc
+        adc     rs_dx
+        sta     rs_x
+        lda     #OBJ_HFLIP << 8
+        sta     rs_flip
+@one:   lda     rs_yg                   ; head sits on the pole top
+        sec
+        sbc     rs_p
+        sec
+        sbc     #16
+        sta     oam_y
+        lda     rs_x
+        sec
+        sbc     #8
+        sta     oam_x
+        lda     #TILE_LAMP_S
+        ldy     rs_big
         beq     :+
-        lda     oam_y
-        pha
-        clc
-        adc     #16
-        sta     oam_y
-        lda     oam_attr
-        pha
-        clc
-        adc     #32
+        lda     #TILE_LAMP_L
+:       ora     #(OBJ_PRIO2 | OBJ_PAL_RS) << 8
+        ora     rs_flip
         sta     oam_attr
         jsr     OamAdd
-        pla
+        lda     #TILE_POLE_1
+        ldy     rs_big
+        beq     :+
+        lda     #TILE_POLE_4
+:       jmp     RsPole
+
+;-------------------------------------------------------------------------------
+; Billboard: face on two legs. The nearest big one streams its size into the
+; billboard blocks; until that lands it shows the size already there (same ad)
+; or the small resident board.
+RsBillboard:
+        RW_assume a16i16
+        ldy     rs_s
+        lda     BBCls,y
+        and     #$00FF
+        cmp     #$00FF
+        bne     :+
+        rts
+:       sta     rs_cls
+        lda     BBP,y
+        and     #$00FF
+        sta     rs_p
+        lda     BBX,y
+        and     #$00FF
+        sta     rs_dx
+        lda     rs_kind
+        and     #4
+        bne     :+
+        lda     rs_cx
+        sec
+        sbc     rs_dx
+        bra     :++
+:       lda     rs_cx
+        clc
+        adc     rs_dx
+:       sta     rs_x
+        stz     rs_flip
+        lda     rs_yg
+        sec
+        sbc     rs_p
+        sta     rs_top
+
+        lda     rs_cls                  ; face
+        cmp     #2
+        bcs     @big
+        ldx     #TILE_BB_0
+        cmp     #0
+        beq     @small
+@ad16:  lda     rs_kind                 ; resident 16 px board of this ad
+        lsr
+        lsr
+        lsr
+        and     #6
+        tax
+        lda     BBAd16Tile,x
+        tax
+@small: stz     oam_big
+        txa
+        ora     #(OBJ_PRIO2 | OBJ_PAL_RS) << 8
         sta     oam_attr
-        pla
+        lda     rs_x
+        sec
+        sbc     #8
+        sta     oam_x
+        lda     rs_top
+        sec
+        sbc     #16
         sta     oam_y
+        jsr     OamAdd
+        jmp     @legs
+
+@big:   lda     rs_kind                 ; want = ad * 4 + cls - 2
+        lsr
+        lsr
+        and     #$000C
+        clc
+        adc     rs_cls
+        dec     a
+        dec     a
+        sta     tmp0
+        lda     bb_set                  ; only the nearest big board streams
+        bne     :+
+        inc     bb_set
+        lda     tmp0
+        sta     bb_want
+:       lda     bb_vram
+        cmp     tmp0
+        beq     @have
+        eor     tmp0                    ; same ad in VRAM at another size?
+        and     #$FFFC
+        bne     @ad16
+        lda     bb_vram
+@have:  and     #3                      ; size actually in VRAM (cls - 2)
+        sta     tmp1
+        lda     #1
+        sta     oam_big
+        lda     #((OBJ_PRIO2 | OBJ_PAL_RS) << 8) | TILE_BBA
+        sta     oam_attr
+        lda     rs_top
+        sec
+        sbc     #32
+        sta     oam_y
+        lda     tmp1
+        cmp     #2
+        bcs     @wide                   ; 48 / 64 px: both blocks
+        lda     rs_x
+        sec
+        sbc     #16
+        sta     oam_x
+        jsr     OamAdd
+        bra     @bigdone
+@wide:  lda     rs_x
+        sec
+        sbc     #32
+        sta     oam_x
+        jsr     OamAdd
+        lda     rs_x
+        sta     oam_x
+        lda     #((OBJ_PRIO2 | OBJ_PAL_RS) << 8) | TILE_BBB
+        sta     oam_attr
+        jsr     OamAdd
+@bigdone:
+        stz     oam_big
+
+@legs:  lda     rs_cls
+        asl
+        tax
+        lda     BBLegDX,x
+        sta     rs_dx
+        lda     rs_x
+        pha
+        lda     rs_dx
+        beq     @one
+        lda     rs_x
+        sec
+        sbc     rs_dx
+        sta     rs_x
+        jsr     @leg
+        pla
+        pha
+        clc
+        adc     rs_dx
+        sta     rs_x
+@one:   jsr     @leg
+        pla
+        sta     rs_x
+        rts
+@leg:   lda     #TILE_POLE_1
+        ldy     rs_cls
+        cpy     #4
+        bcc     :+
+        lda     #TILE_POLE_4
+:       jmp     RsPole
+
+BBAd16Tile:     .word   TILE_BB_0_1, TILE_BB_1_1, TILE_BB_2_1
+
+;-------------------------------------------------------------------------------
+; Curve chevron sign on the verge, on a short pole.
+RsSign:
+        RW_assume a16i16
+        ldy     rs_s
+        lda     SignCls,y
+        and     #$00FF
+        cmp     #$00FF
+        bne     :+
+        rts
+:       sta     rs_cls
+        lda     SignP,y
+        and     #$00FF
+        sta     rs_p
+        lda     SignX,y
+        and     #$00FF
+        sta     rs_dx
+        stz     rs_flip
+        lda     rs_kind
+        and     #4
+        bne     :+
+        lda     rs_cx
+        sec
+        sbc     rs_dx
+        bra     :++
+:       lda     #OBJ_HFLIP << 8
+        sta     rs_flip
+        lda     rs_cx
+        clc
+        adc     rs_dx
+:       sta     rs_x
+        lda     rs_yg
+        sec
+        sbc     rs_p
+        sta     rs_top
+        lda     rs_cls
+        cmp     #2
+        bcs     @big
+        tax
+        lda     #TILE_SIGN_8
+        cpx     #0
+        beq     :+
+        lda     #TILE_SIGN_16
+:       ora     #(OBJ_PRIO2 | OBJ_PAL_RS) << 8
+        ora     rs_flip
+        sta     oam_attr
+        lda     rs_x
+        sec
+        sbc     #8
+        sta     oam_x
+        lda     rs_top
+        sec
+        sbc     #16
+        sta     oam_y
+        jsr     OamAdd
+        bra     @pole
+@big:   lda     #1
+        sta     oam_big
+        lda     #((OBJ_PRIO2 | OBJ_PAL_RS) << 8) | TILE_SIGN_32
+        ora     rs_flip
+        sta     oam_attr
+        lda     rs_x
+        sec
+        sbc     #16
+        sta     oam_x
+        lda     rs_top
+        sec
+        sbc     #32
+        sta     oam_y
+        jsr     OamAdd
+        stz     oam_big
+@pole:  lda     #TILE_POLE_1
+        ; fall through
+
+;-------------------------------------------------------------------------------
+; A pole from the ground line (rs_yg) up rs_p px, centred on rs_x, a = the full
+; 16 px pole tile. 16 px pieces stack up from the ground and the last one is
+; top-aligned, so the pole ends exactly at both ends; short poles use the 8 px
+; piece.
+RsPole:
+        RW_assume a16i16
+        ora     #(OBJ_PRIO2 | OBJ_PAL_RS) << 8
+        ora     rs_flip
+        sta     oam_attr
+        stz     oam_big
+        lda     rs_x
+        sec
+        sbc     #8
+        sta     oam_x
+        lda     rs_yg
+        sec
+        sbc     rs_p
+        sta     rs_top
+        lda     rs_p
+        cmp     #16
+        bcc     @short
+        lda     rs_yg
+@loop:  sec
+        sbc     #16
+        sta     oam_y
+        sec
+        sbc     rs_top
+        bmi     @last
+        beq     @last
+        jsr     OamAdd
+        lda     oam_y
+        bra     @loop
+@last:  lda     rs_top
+        sta     oam_y
+        jmp     OamAdd
+@short: lda     oam_attr
+        and     #$FE00
+        ora     #TILE_POLE_1H
+        sta     oam_attr
+        lda     rs_top                  ; covers [top, top + 8)
+        sec
+        sbc     #8
+        sta     oam_y
+        jsr     OamAdd
+        lda     rs_p
+        cmp     #9
+        bcc     :+
+        lda     rs_yg                   ; and [ground - 8, ground)
+        sec
+        sbc     #16
+        sta     oam_y
+        jsr     OamAdd
 :       rts
 
 DrawSky:
@@ -589,10 +867,13 @@ DrawSky:
         xba
         and     #$00FF                  ; time >> 8
         tax
-        lda     SunY,x
-        and     #$00FF
+        lda     SunY,x                  ; sun and moon share one VRAM slot: the
+        and     #$00FF                  ; sun wins when both are up
         cmp     #$00FF
-        beq     :+
+        beq     @moon
+        stz     sky_want
+        ldy     sky_vram
+        bne     @done
         sec
         sbc     #16
         clc
@@ -603,21 +884,27 @@ DrawSky:
         lda     #((OBJ_PRIO0 | OBJ_PAL_MISC) << 8) | TILE_SUN
         sta     oam_attr
         jsr     OamAdd
-:       lda     MoonY,x
+        bra     @done
+@moon:  lda     MoonY,x
         and     #$00FF
         cmp     #$00FF
-        beq     :+
+        beq     @done
+        ldy     #1
+        sty     sky_want
+        cpy     sky_vram
+        bne     @done
         sec
         sbc     #16
         clc
-        adc     hill                    ; sits on the hill's horizon
+        adc     hill
         sta     oam_y
         lda     #MOON_X - 16
         sta     oam_x
         lda     #((OBJ_PRIO0 | OBJ_PAL_MISC) << 8) | TILE_MOON
         sta     oam_attr
         jsr     OamAdd
-:       rts
+@done:  stz     oam_big
+        rts
 
 ;-------------------------------------------------------------------------------
 DrawSpark:

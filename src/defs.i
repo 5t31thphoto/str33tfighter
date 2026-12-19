@@ -36,7 +36,7 @@ TIME_START      = 8 << 10               ; boot in late afternoon
 
 ROAD_SPEED      = 16                    ; z units per frame
 POST_SPACING    = 1024
-POST_COUNT      = 4                     ; per side
+POST_COUNT      = 6                     ; roadside object slots (z ring)
 POST_ZMIN       = 260
 
 SUN_X           = 176
@@ -74,6 +74,9 @@ UPL_STARS_ON    = 4
 UPL_STARS_OFF   = 6
 UPL_HUD         = 8
 UPL_CAR         = 10
+UPL_SKY         = 12                    ; sun or moon into the shared sky slot
+UPL_DOOR        = 14                    ; a player's door pose into its door slot
+UPL_BB          = 16                    ; nearest billboard at its size
 
 ; Scenes (word values, jump table offsets)
 SC_TITLE        = 0
@@ -152,6 +155,7 @@ OBJ_PAL_P2      = 1 << 1
 OBJ_PAL_MISC    = 2 << 1
 OBJ_PAL_FLASH   = 3 << 1
 OBJ_PAL_SMOKE   = 4 << 1                ; misc palette with dark smoke
+OBJ_PAL_RS      = 5 << 1                ; roadside objects
 
 ; Sound effect ids (match Audio/Driver.s700 Sfx tables; higher = higher priority)
 SFX_BLIP        = 1

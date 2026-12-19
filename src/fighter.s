@@ -2236,9 +2236,9 @@ SetText11:
         beq     @small
         tax                             ; copy the two big rows
         ldy     #0
-:       lda     BigMsgTable,x
+:       lda     f:BigMsgTable,x
         sta     txt_row10,y
-        lda     BigMsgTable+64,x
+        lda     f:BigMsgTable+64,x
         sta     txt_row11,y
         inx
         inx
@@ -2283,7 +2283,7 @@ CopyMsgRow:
         asl
         tax
         ldy     #0
-:       lda     MsgTable,x
+:       lda     f:MsgTable,x
         sta     (zp_h),y
         inx
         inx

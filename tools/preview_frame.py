@@ -43,6 +43,9 @@ def gen_tables():
                 for v in m.group(2).split(','):
                     v = v.strip()
                     cur.append(int(v) if re.match(r'^-?\d+$', v) else v)
+    for name in ('MsgTable', 'BigMsgTable'):          # these live in ROM blobs
+        raw = open(os.path.join(DATA, name.lower() + '.bin'), 'rb').read()
+        tabs[name] = [int.from_bytes(raw[i:i + 2], 'little') for i in range(0, len(raw), 2)]
     return tabs, consts
 
 
@@ -108,6 +111,9 @@ def main():
     ap.add_argument('--proj', type=int, default=0, help='fireball x (0 = none)')
     ap.add_argument('--projdir', type=int, default=1)
     ap.add_argument('--combo', default='', help='row 13 text, e.g. "3 HIT COMBO"')
+    ap.add_argument('--hill', type=int, default=0, help='-16..16: + crest ahead, - climb')
+    ap.add_argument('--objz', default='700:1,1724:0,2748:2,3772:0,4796:0',
+                    help='roadside objects as z:kind (0 lamps, 1 billboard, 2 sign), kind may add +4 right, +16*ad')
     ap.add_argument('--out', default='preview.png')
     ap.add_argument('--scale', type=int, default=3, help='integer upscale (1 = native 256x224)')
     a = ap.parse_args()
@@ -185,15 +191,31 @@ def main():
         if sy == 0xFF:
             continue
         blk = obj_block(k[tile], 32)
+        if key == 'MoonY':                 # the moon streams into the shared sky slot
+            so = decode_tiles(rd('sky_obj_tiles.bin'), 4)
+            for r in range(4):
+                for c in range(4):
+                    blk[r * 8:r * 8 + 8, c * 8:c * 8 + 8] = so[16 + r * 4 + c]
         for yy in range(32):
             for xx in range(32):
-                Y, X = sy - 16 + yy, sx - 16 + xx
+                Y, X = sy - 16 + a.hill + yy, sx - 16 + xx
                 if blk[yy, xx] and 0 <= Y < H and 0 <= X < W:
                     img[Y, X] = pal[128 + 2 * 16 + blk[yy, xx]]
 
+    HM = k['HILL_MAX']
+    HR = k['HILL_ROW']
+    hill_tabs = rd('hill_tabs.bin')
+    hx = hill_tabs[(a.hill + HM) * HR:]
+    hzl = hz + a.hill
+
+    def s_of_line(y):
+        j = y - hzl
+        o = 4 + 2 * j + (1 if j >= 64 else 0)
+        return (hx[o] | (hx[o + 1] << 8)) // 2
+
     for y in range(H):
-        if y >= hz:
-            s = y - hz
+        if y >= hzl:
+            s = s_of_line(y)
             off = (a.curve * KT[s]) >> 8
             hofs = (128 - off) & 0x3ff
             band = (ZT[s] + a.camz) & tabs['BandMask'][s]
@@ -204,7 +226,7 @@ def main():
                     img[y, x] = pal[bp * 16 + c]
         else:
             for x in range(W):
-                c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, (y - 32) % 256, 4)
+                c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, (y - 33 - a.hill) % 256, 4)
                 if c:
                     img[y, x] = pal[bp * 16 + c]
 
@@ -226,29 +248,107 @@ def main():
             if lift:
                 continue
             off = cx_car - 128
-            for s in range(k['BEAM_S0'], k['BEAM_S1'] + 1):
-                o = 4 + 2 * s + (1 if s >= 64 else 0)
+            for li in range(k['BEAM_S0'], k['BEAM_S1'] + 1):
+                o = 4 + 2 * li + (1 if li >= 64 else 0)
                 i, ib = lt[o] & 31, lt[o + 1] & 31
+                y = hz + li
+                if y < hzl:
+                    continue
+                s = s_of_line(y)
                 c = 128 + ((a.curve * KT[s]) >> 8) + ((off * BS[s]) >> 8)
                 l, r = max(0, c - BH[s]), min(255, c + BH[s])
-                y = hz + s
                 for x in range(l, r + 1):
                     px = img[y, x].astype(int)
                     img[y, x] = np.minimum(255, px + np.array([i << 3, i << 3, ib << 3]))
 
-    # posts at a few depths
-    HW = tabs['HWTab']
-    for z in (1100, 2100, 3100, 4100):
-        s = tabs['SofZ'][z >> 5]
-        if s >= 128 or tabs['PostOfS'][s] == 0xFF:
+    # roadside objects (mirror of src/oam.s DrawRoadside), drawn far to near
+    HY = rd('hill_y.bin')[(a.hill + HM) * 128:]
+    bbt = decode_tiles(rd('bb_tiles.bin'), 4)
+    RSP = 5
+
+    def block32(tiles, first):
+        out = np.zeros((32, 32), np.uint8)
+        for r in range(4):
+            for c in range(4):
+                out[r * 8:r * 8 + 8, c * 8:c * 8 + 8] = tiles[first + r * 4 + c]
+        return out
+
+    def pole(x, yg, p, tile):
+        if p >= 16:
+            top = yg - p
+            y = yg - 16
+            blk = obj_block(tile, 16)
+            while y - top > 0:
+                put_sprite(blk, x - 8, y, RSP)
+                y -= 16
+            put_sprite(blk, x - 8, top, RSP)
+        else:
+            blk = obj_block(k['TILE_POLE_1H'], 16)
+            put_sprite(blk, x - 8, yg - p - 8, RSP)
+            if p > 8:
+                put_sprite(blk, x - 8, yg - 16, RSP)
+
+    objs = sorted(((int(z), int(kd)) for z, kd in (e.split(':') for e in a.objz.split(',') if e)), reverse=True)
+    for z, kind in objs:
+        if (z >> 5) >= 256:
             continue
-        kind = tabs['PostOfS'][s]
-        size = tabs['PostSize'][kind]
-        blk = obj_block(tabs['PostTile'][kind], size)
+        s = tabs['SofZ'][z >> 5]
+        if s >= 128:
+            continue
+        yg = HY[s]
         cx = 128 + ((a.curve * KT[s]) >> 8)
-        dx = HW[s] + HW[s] // 4
-        for side in (-1, 1):
-            put_sprite(blk, cx + side * dx - size // 2, hz + s + 1 - size, 2)
+        typ, right, ad = kind & 3, bool(kind & 4), (kind >> 4) & 3
+        if typ == 0:
+            p, big, dx = tabs['LampP'][s], tabs['LampBig'][s], tabs['LampX'][s]
+            for side, flip in ((-1, False), (1, True)):
+                x = cx + side * dx
+                pt = k['TILE_POLE_4'] if big else k['TILE_POLE_1']
+                if p >= 16:
+                    top = yg - p
+                    y = yg - 16
+                    blk = obj_block(pt, 16)
+                    while y - top > 0:
+                        put_sprite(blk, x - 8, y, RSP, hflip=flip)
+                        y -= 16
+                    put_sprite(blk, x - 8, top, RSP, hflip=flip)
+                else:
+                    pole(x, yg, p, pt)
+                head = obj_block(k['TILE_LAMP_L'] if big else k['TILE_LAMP_S'], 16)
+                put_sprite(head, x - 8, yg - p - 16, RSP, hflip=flip)
+        elif typ == 1:
+            cls = tabs['BBCls'][s]
+            if cls == 0xFF:
+                continue
+            p, dx = tabs['BBP'][s], tabs['BBX'][s]
+            x = cx + (dx if right else -dx)
+            top = yg - p
+            ldx = tabs['BBLegDX'][cls]
+            pt = k['TILE_POLE_4'] if cls >= 4 else k['TILE_POLE_1']
+            for lx in ((x,) if ldx == 0 else (x - ldx, x + ldx)):
+                pole(lx, yg, p, pt)
+            if cls == 0:
+                put_sprite(obj_block(k['TILE_BB_0'], 16), x - 8, top - 16, RSP)
+            elif cls == 1:
+                put_sprite(obj_block(k[f'TILE_BB_{ad}_1'], 16), x - 8, top - 16, RSP)
+            else:
+                base = (ad * 4 + cls - 2) * 32
+                A, B = block32(bbt, base), block32(bbt, base + 16)
+                if cls < 4:
+                    put_sprite(A, x - 16, top - 32, RSP)
+                else:
+                    put_sprite(A, x - 32, top - 32, RSP)
+                    put_sprite(B, x, top - 32, RSP)
+        else:
+            cls = tabs['SignCls'][s]
+            if cls == 0xFF:
+                continue
+            p, dx = tabs['SignP'][s], tabs['SignX'][s]
+            x = cx + (dx if right else -dx)
+            pole(x, yg, p, k['TILE_POLE_1'])
+            if cls < 2:
+                put_sprite(obj_block(k['TILE_SIGN_8'] if cls == 0 else k['TILE_SIGN_16'], 16), x - 8, yg - p - 16, RSP, hflip=right)
+            else:
+                put_sprite(obj_block(k['TILE_SIGN_32'], 32), x - 16, yg - p - 32, RSP, hflip=right)
 
     # cars (frame data straight from the streamed blobs)
     flame = [obj_block(tabs['NitroTiles'][i], 16) for i in range(2)]

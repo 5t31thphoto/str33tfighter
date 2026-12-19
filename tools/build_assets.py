@@ -237,7 +237,7 @@ for i, m in enumerate(MESSAGES):
 msg_words = []
 for m in MESSAGES:
     msg_words += text_row(m)
-table('MsgTable', '.word', msg_words, 16)
+blob('MsgTable', 'msgtable.bin', b''.join((w & 0xFFFF).to_bytes(2, 'little') for w in msg_words))   # outside bank 0: read with f:
 # big versions (rows 10 + 11) of the short fight calls
 BIG_MSGS = ['ROUND 1', 'ROUND 2', 'ROUND 3', 'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.',
             'COUNTER!', 'DEMOLISH IT!', 'TOTALED!']
@@ -260,7 +260,7 @@ for m in MESSAGES:
         bot[c], bot[c + 1] = (t + 2) | BIG_BOT, (t + 3) | BIG_BOT
     big_words += top + bot
 table('BigMsgIdx', '.word', big_idx, 16)
-table('BigMsgTable', '.word', big_words, 16)
+blob('BigMsgTable', 'bigmsgtable.bin', b''.join((w & 0xFFFF).to_bytes(2, 'little') for w in big_words))   # outside bank 0: read with f:
 # static HUD row 2: "P1" left, "P2" right
 hud2 = [0] * 32
 for i, ch in enumerate('P1'):
@@ -286,22 +286,65 @@ def tile_no(trow, tcol):
 
 misc_imgs = {}
 misc_pal = None
-for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'post_l0', 'post_l1',
-             'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3',
+for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'spark_0', 'spark_1', 'spark_2', 'spark_3',
              'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1', 'smoke_0', 'smoke_1',
              'pshadow'):
     misc_imgs[name], pal = load_indexed(f'{ASSETS}/sprites/{name}.png')
     misc_pal = misc_pal or pal
 
-SLOTS = {'sun': (0, 12), 'moon': (4, 12), 'p1door0': (8, 12), 'p1door1': (12, 12),
-         'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'post_l0': (12, 8), 'pshadow': (12, 10),
-         'p2door0': (16, 12), 'p2door1': (20, 12), 'post_l1': (24, 12),
-         'post_s0': (28, 12), 'post_s1': (28, 14), 'post_s2': (30, 12), 'post_s3': (30, 14),
+# Streamed slots (uploaded during the fight when needed): the sky slot holds the
+# sun or the moon, each player's door slot holds the door pose in use, and the
+# two billboard blocks hold the nearest billboard at its current size.
+SLOTS = {'sun': (0, 12), 'p1door0': (8, 12), 'bbA': (12, 12),
+         'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'pshadow': (12, 10),
+         'p2door0': (16, 12), 'bbB': (20, 12),
+         'sign_32': (24, 12), 'bb_0': (4, 12), 'bb_0_1': (4, 14), 'bb_1_1': (6, 12), 'bb_2_1': (6, 14),
+         'pole_1': (28, 12), 'pole_1h': (28, 14), 'pole_4': (30, 12), 'lamp_s': (30, 14),
+         'lamp_l': (12, 8), 'sign_8': (14, 8), 'sign_16': (14, 10),
          'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2),
          'fireball_0': (28, 4), 'fireball_1': (28, 6), 'fireball_2': (30, 4), 'fireball_3': (30, 6),
          'nitro_0': (28, 8), 'nitro_1': (28, 10), 'smoke_0': (30, 8), 'smoke_1': (30, 10)}
 for name, img in misc_imgs.items():
+    if name != 'moon':                   # moon shares the sky slot (streamed)
+        place(img, *SLOTS[name])
+
+# Roadside objects (tools/make_roadside.py): OBJ palette 5
+RS = f'{ASSETS}/roadside'
+rs_pal = None
+for name in ('sign_32', 'bb_0', 'bb_0_1', 'bb_1_1', 'bb_2_1', 'pole_1', 'pole_4', 'lamp_s', 'lamp_l',
+             'sign_8', 'sign_16'):
+    img, rs_pal = load_indexed(f'{RS}/{name}.png')
     place(img, *SLOTS[name])
+_p1, _ = load_indexed(f'{RS}/pole_1.png')
+_p1h = _p1.copy()
+_p1h[:8] = 0                             # short pole: bottom 8 rows only
+place(_p1h, *SLOTS['pole_1h'])
+
+
+def block_rows(img32):
+    """32x32 indexed image -> 4 rows of 4 tiles (the layout of a big sprite)."""
+    out = bytearray()
+    for ty in range(4):
+        for tx in range(4):
+            out += encode_tile(img32[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8], 4)
+    return out
+
+
+# Billboards at sizes 24/32/48/64 for the stream slot: (ad * 4 + cls - 2) * 1 KB,
+# block A (left 32 px) then block B (right 32 px)
+bb_stream = bytearray()
+for ad in range(3):
+    for cls in range(2, 6):
+        img, _ = load_indexed(f'{RS}/bb_{ad}_{cls}.png')
+        reg = np.zeros((32, 64), np.uint8)
+        if img.shape[1] == 32:
+            reg[:, 0:32] = img
+        else:
+            reg[:, :] = img
+        bb_stream += block_rows(reg[:, 0:32]) + block_rows(reg[:, 32:64])
+blob('BBTiles', 'bb_tiles.bin', bytes(bb_stream))
+sky_obj = block_rows(misc_imgs['sun']) + block_rows(misc_imgs['moon'])
+blob('SkyObjTiles', 'sky_obj_tiles.bin', bytes(sky_obj))
 
 CAR_SLOT = [0, 256]
 CAR_FRAMES = 14
@@ -354,18 +397,22 @@ blob('ObjVram', 'obj_vram.bin', bytes(obj_bytes))
 const('CAR_FRAMES', CAR_FRAMES)
 const('CAR_SLOT_P2', CAR_SLOT[1])
 const('TILE_SUN', tile_no(*SLOTS['sun']))
-const('TILE_MOON', tile_no(*SLOTS['moon']))
+const('TILE_MOON', tile_no(*SLOTS['sun']))
+for _n in ('bbA', 'bbB', 'sign_32', 'bb_0', 'bb_0_1', 'bb_1_1', 'bb_2_1', 'pole_1', 'pole_1h', 'pole_4',
+           'lamp_s', 'lamp_l', 'sign_8', 'sign_16'):
+    const('TILE_' + _n.upper(), tile_no(*SLOTS[_n]))
+# word addresses of the 4 tile rows of a 32x32 slot
+def slot_rows(n):
+    r0, c0 = SLOTS[n]
+    return [0x6000 + ((r0 + ty) * 16 + c0) * 16 for ty in range(4)]
+table('BBRowVram', '.word', slot_rows('bbA') + slot_rows('bbB'), 8)
+table('SkyRowVram', '.word', slot_rows('sun'), 8)
 const('TILE_DOOR_P1', tile_no(*SLOTS['p1door0']))
 const('TILE_DOOR_P2', tile_no(*SLOTS['p2door0']))
 const('NCARS', NCARS)
 blob('DoorTiles', 'door_tiles.bin', bytes(door_bytes))
 # door slots in OBJ VRAM (word addresses of each 4-tile row), per player: door0 rows, door1 rows
-door_rows = []
-for p in (1, 2):
-    for d in range(2):
-        r0, c0 = SLOTS[f'p{p}door{d}']
-        for ty in range(4):
-            door_rows.append(0x6000 + ((r0 + ty) * 16 + c0) * 16)
+door_rows = slot_rows('p1door0') + slot_rows('p2door0')
 table('DoorRowVram', '.word', door_rows, 8)
 # car names for BG3 (left aligned, 12 tiles each) and their lengths
 names = []
@@ -385,21 +432,47 @@ table('SmokeTiles', '.word', [tile_no(*SLOTS[f'smoke_{k}']) for k in range(2)])
 table('CarFrameRow', '.byte', car_meta['row'])
 table('CarFrameMask', '.word', car_meta['mask'])
 
-# Post sprites by screen row s: (tile, big, sprite size)
-POSTS = [('post_s0', 0, 5), ('post_s1', 0, 8), ('post_s2', 0, 11), ('post_s3', 0, 15),
-         ('post_l0', 1, 22), ('post_l1', 1, 31)]
-post_of_s = []
+# Roadside objects by road line s (sizes in screen px at that distance).
+# hw(s) = road half width. Lamps stand just off the road edge, signs on the
+# verge, billboards further out; every object has its pole(s) from the ground
+# line up to height P, then a top piece (lamp head, sign board, billboard face).
+def hw_of(s):
+    return ROAD_HW_NEAR * (s + 2) / 130
+
+
+BB_W = [8, 16, 24, 32, 48, 64]           # billboard face width per size class
+BB_FACE_H = [4, 7, 10, 13, 20, 27]
+SIGN_W = [6, 12, 26]
+lamp_x, lamp_p, lamp_big, bb_x, bb_p, bb_cls, sign_x, sign_p, sign_cls = ([] for _ in range(9))
 for s in range(ROAD_LINES):
-    h = 0.32 * (s + 2)
-    if h < 3.5:
-        post_of_s.append(0xFF)
-        continue
-    best = min(range(len(POSTS)), key=lambda i: abs(POSTS[i][2] - h))
-    post_of_s.append(best)
-table('PostOfS', '.byte', post_of_s)
-table('PostTile', '.word', [tile_no(*SLOTS[n]) for n, _, _ in POSTS])
-table('PostBig', '.word', [b for _, b, _ in POSTS])
-table('PostSize', '.word', [32 if b else 16 for _, b, _ in POSTS])
+    hw = hw_of(s)
+    lamp_x.append(min(255, round(1.32 * hw)))
+    lamp_p.append(min(255, max(4, round(1.05 * hw))))
+    lamp_big.append(1 if s >= 50 else 0)
+    bb_x.append(min(255, round(1.8 * hw)))
+    bb_p.append(max(3, round(0.40 * hw)))
+    fw = 0.62 * hw
+    bb_cls.append(0xFF if fw < 5 else min(range(6), key=lambda c: abs(math.log(fw / BB_W[c]))))
+    sign_x.append(min(255, round(1.15 * hw)))
+    sign_p.append(max(3, round(0.32 * hw)))
+    bw = 0.26 * hw
+    sign_cls.append(0xFF if bw < 3.5 else min(range(3), key=lambda c: abs(math.log(bw / SIGN_W[c]))))
+table('LampX', '.byte', lamp_x)
+table('LampP', '.byte', lamp_p)
+table('LampBig', '.byte', lamp_big)
+table('BBX', '.byte', bb_x)
+table('BBP', '.byte', bb_p)
+table('BBCls', '.byte', bb_cls)
+table('SignX', '.byte', sign_x)
+table('SignP', '.byte', sign_p)
+table('SignCls', '.byte', sign_cls)
+table('BBLegDX', '.word', [0, 4, 7, 10, 15, 20])
+# Roadside pattern, one entry per object as it appears on the horizon:
+# 0 lamps (both sides), 1 billboard (ad and side alternate), 2 curve sign
+# (outside of the coming curve; lamps when the road is straight)
+ROADSIDE = [0, 0, 1, 0, 2, 0, 0, 1, 0, 0, 2, 0, 1, 0, 0, 2]
+table('RoadsidePattern', '.byte', ROADSIDE)
+const('ROADSIDE_LEN', len(ROADSIDE))
 
 # =============================================================================
 # Day / night: 64 keyframes of CGRAM (512 B each) + sky gradient HDMA tables
@@ -472,6 +545,15 @@ for k in range(KF):
         cg[160 + i] = bgr555(col)
     for i in range(1, 16):
         cg[176 + i] = bgr555(hexrgb('f0ffff'))
+    for i in range(1, 15):                     # OBJ palette 5: roadside (lamps glow at
+        c = rs_pal[i]                          # night, billboards stay half lit)
+        if i == 14:
+            col = c
+        elif i >= 6:
+            col = shade(c, tuple(1 - (1 - t) * 0.55 for t in tint), 0)
+        else:
+            col = shade(c, tint, night)
+        cg[208 + i] = bgr555(col)
     for i in range(1, 16):                     # OBJ palette 4: misc with dark smoke
         col = misc_pal[i] if i in MISC_EMISSIVE else shade(misc_pal[i], tint, night)
         col = DARK_SMOKE.get(i, col)
