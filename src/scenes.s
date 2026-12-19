@@ -81,7 +81,8 @@ HideOam:
 ClearTextRows:
         RW_assume a16i16
         ldx     #0
-:       stz     txt_row11,x
+:       stz     txt_row10,x
+        stz     txt_row11,x
         stz     txt_row13,x
         stz     hud_row1,x
         stz     hud_row2,x

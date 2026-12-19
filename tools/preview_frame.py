@@ -140,10 +140,19 @@ def main():
     msgs = tabs['MsgTable']
     names = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3', 'FIGHT!', 'K.O.',
              'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + [f'{n} HIT COMBO' for n in range(2, 10)]
+    import sys as _s
+    _s.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    import moves as _m
+    names += ['PRESS ANY BUTTON'] + _m.COMBO_NAMES
     mi = names.index(a.text) if a.text in names else 0
     bg3[11] = msgs[mi * 32:(mi + 1) * 32]
-    stars = rd('star_rows.bin') if tabs['KfStars'][a.kf] else bytes(512)
-    for r in range(8):
+    bi = tabs['BigMsgIdx'][mi]
+    if bi != 0xFFFF:                       # big chrome version on rows 10-11
+        bm = tabs['BigMsgTable']
+        bg3[10] = bm[bi // 2:bi // 2 + 32]
+        bg3[11] = bm[bi // 2 + 32:bi // 2 + 64]
+    stars = rd('star_rows.bin') if tabs['KfStars'][a.kf] else bytes(k['STAR_ROWS_SIZE'])
+    for r in range(len(stars) // 64):
         bg3[k['STAR_ROW0'] + r] = [stars[(r * 32 + c) * 2] | (stars[(r * 32 + c) * 2 + 1] << 8) for c in range(32)]
 
     # sky gradient (HDMA ch3), every 2 lines

@@ -157,7 +157,37 @@ for k in range(4):
     if k == 0:
         t[y, x - 1] = t[y, x + 1] = t[y - 1, x] = t[y + 1, x] = 3
     bg3.append(t)
+# Big chrome lettering (16x16 per character) for the fight calls: top tile row
+# uses BG3 palette 4 (white / ice), bottom row palette 5 (teal / plum), both
+# with a Mantis-green outline: the title wordmark in miniature.
+from PIL import ImageFont, ImageDraw
+BIG_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!.'
+BIG_BASE = len(bg3)
+_bf = ImageFont.truetype('/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf', 52)
+for ch in BIG_CHARS:
+    im = Image.new('L', (96, 80), 0)                      # 4x, then area-downsample
+    ImageDraw.Draw(im).text((16, 4), ch, font=_bf, fill=255)
+    a4 = np.array(im, float) / 255
+    ys, xs = np.where(a4 > 0.5)
+    sub = a4[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    hh = 52 if ch not in '.' else int(sub.shape[0] * 52 / 37)   # cap height 13 px
+    ww = max(4, int(round(sub.shape[1] * hh / sub.shape[0])))
+    ww = min(ww, 56)
+    sub = np.array(Image.fromarray((sub * 255).astype(np.uint8)).resize((ww, min(hh, 52)), Image.LANCZOS), float) / 255
+    pad = np.zeros((64, 64))
+    x0 = (64 - sub.shape[1]) // 2
+    pad[60 - sub.shape[0]:60, x0:x0 + sub.shape[1]] = sub
+    g = pad.reshape(16, 4, 16, 4).mean((1, 3)) > 0.45
+    out = np.zeros((16, 16), np.uint8)
+    sh = np.roll(np.roll(g, 1, 0), 1, 1) & ~g             # Mantis-green drop shadow
+    out[sh] = 1
+    for y in range(16):
+        out[y][g[y]] = 2 if (y % 8) < 4 else 3            # 4-step chrome sweep
+    for ty in range(2):
+        for tx in range(2):
+            bg3.append(out[ty * 8:ty * 8 + 8, tx * 8:tx * 8 + 8])
 bg3_bytes = b''.join(encode_tile(t, 2) for t in bg3)
+assert len(bg3) <= 384, len(bg3)
 blob('Bg3Tiles', 'bg3_tiles.bin', bg3_bytes)
 const('BG3_FONT', FONT_BASE)
 const('BG3_BAR', BAR_BASE)
@@ -170,7 +200,7 @@ ATTR_STAR = (2 << 10)
 const('ATTR_BAR', ATTR_BAR)
 const('ATTR_TEXT', ATTR_TEXT)
 
-STAR_ROW0, STAR_ROWS = 3, 8
+STAR_ROW0, STAR_ROWS = 3, 7                     # rows 3-9 (row 10 is big lettering)
 stars = []
 for r in range(STAR_ROWS):
     for c in range(32):
@@ -203,6 +233,29 @@ msg_words = []
 for m in MESSAGES:
     msg_words += text_row(m)
 table('MsgTable', '.word', msg_words, 16)
+# big versions (rows 10 + 11) of the short fight calls
+BIG_MSGS = ['ROUND 1', 'ROUND 2', 'ROUND 3', 'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.',
+            'COUNTER!', 'DEMOLISH IT!', 'TOTALED!']
+BIG_TOP = BG3_PRIO | (4 << 10)
+BIG_BOT = BG3_PRIO | (5 << 10)
+big_words, big_idx = [], []
+for m in MESSAGES:
+    if m not in BIG_MSGS:
+        big_idx.append(0xFFFF)
+        continue
+    big_idx.append(len(big_words) * 2)
+    top, bot = [0] * 32, [0] * 32
+    start = 16 - len(m)
+    for i, ch in enumerate(m):
+        if ch == ' ':
+            continue
+        t = BIG_BASE + BIG_CHARS.index(ch) * 4
+        c = start + i * 2
+        top[c], top[c + 1] = t | BIG_TOP, (t + 1) | BIG_TOP
+        bot[c], bot[c + 1] = (t + 2) | BIG_BOT, (t + 3) | BIG_BOT
+    big_words += top + bot
+table('BigMsgIdx', '.word', big_idx, 16)
+table('BigMsgTable', '.word', big_words, 16)
 # static HUD row 2: "P1" left, "P2" right
 hud2 = [0] * 32
 for i, ch in enumerate('P1'):
@@ -386,7 +439,9 @@ CAR_GLOW = {13: 'c02018', 14: 'ff5030'}
 MISC_EMISSIVE = {5, 6, 7, 8, 9, 10, 11, 12, 13}
 DARK_SMOKE = {3: '58565a', 4: '38363a', 14: '201e22'}
 HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '101014', 6: 'ffd020', 7: 'c02020',
-       9: 'f0ffff', 10: '8090b0', 11: '404868'}
+       9: 'f0ffff', 10: '8090b0', 11: '404868',
+       17: '00e020', 18: 'ffffff', 19: 'b8e8f0',             # big lettering, top half
+       21: '00e020', 22: '00a8a0', 23: '6a1a70'}             # big lettering, bottom half
 
 cgram_all = bytearray()
 sky_all = bytearray()

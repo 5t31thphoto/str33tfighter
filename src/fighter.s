@@ -2127,14 +2127,44 @@ ResolvePush:
 
 ;-------------------------------------------------------------------------------
 ; a = message id; copies the pre-centred row from MsgTable if it changed.
+; Row 11 message. The short fight calls have big chrome versions (rows 10-11).
 SetText11:
         RW_assume a16i16
         cmp     msg11
         beq     @out
         sta     msg11
+        phx
+        asl
+        tax
+        lda     BigMsgIdx,x
+        cmp     #$FFFF
+        beq     @small
+        tax                             ; copy the two big rows
+        ldy     #0
+:       lda     BigMsgTable,x
+        sta     txt_row10,y
+        lda     BigMsgTable+64,x
+        sta     txt_row11,y
+        inx
+        inx
+        iny
+        iny
+        cpy     #64
+        bne     :-
+        lda     #1
+        sta     hud_dirty
+        plx
+@out:   rts
+@small: ldx     #0
+:       stz     txt_row10,x
+        inx
+        inx
+        cpx     #64
+        bne     :-
+        plx
+        lda     msg11
         ldy     #.loword(txt_row11)
         jmp     CopyMsgRow
-@out:   rts
 
 SetText13:
         RW_assume a16i16

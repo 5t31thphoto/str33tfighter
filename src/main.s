@@ -34,6 +34,7 @@ win_buf1:       .res WIN_BUF_SIZE
 road_off:       .res ROAD_LINES*2   ; road centre offset per road line (signed px)
 hud_row1:       .res 64             ; BG3 map rows mirrored in RAM
 hud_row2:       .res 64
+txt_row10:      .res 64          ; upper half of big lettering (row above txt_row11)
 txt_row11:      .res 64
 txt_row13:      .res 64
 
@@ -966,6 +967,14 @@ UplHud:
         jsr     DmaRamRow
         ldx     #.loword(hud_row2)
         ldy     #VRAMW_BG3_MAP + 2*32
+        jsr     DmaRamRow
+        RW a16
+        lda     txt_v11                 ; big lettering: the row above row 11's slot
+        sec
+        sbc     #32
+        tay
+        RW a8
+        ldx     #.loword(txt_row10)
         jsr     DmaRamRow
         ldx     #.loword(txt_row11)
         ldy     txt_v11
