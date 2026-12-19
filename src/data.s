@@ -22,9 +22,9 @@ CarTileHi:      .word 0, 1                      ; P2 slot starts at tile 256
 CarDoorTile:    .word TILE_DOOR_P1 & $1FF, TILE_DOOR_P2 & $1FF
 CarDoorX:       .word 33, 38                    ; hinge offset from car centre (tools/render_cars.py)
 CarDoorY:       .word 38, 38                    ; door sprite top in the 96px box
-CarFlameX1:     .word 24, 27                    ; tailpipe flame positions in the 96px box
-CarFlameX2:     .word 56, 53
-CarFlameY:      .word 82, 82
+CarFlameX1:     .word 19, 17                    ; tailpipe flame positions in the 96px box
+CarFlameX2:     .word 61, 63
+CarFlameY:      .word 80, 81
 CarSlotVram:    .word VRAMW_OBJ, VRAMW_OBJ + CAR_SLOT_P2*16
 RowTimes384:
 .repeat 12, I

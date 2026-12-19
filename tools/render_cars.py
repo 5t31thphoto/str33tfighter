@@ -143,8 +143,8 @@ def main():
             save(np.ascontiguousarray(crop), pal, f'{OUT}/{name}/door_{d}.png')
         hinge = 0.84 if car == 0 else 0.96
         # tailpipes (for nitro flame placement)
-        pipes = (0.38,) if car == 0 else (0.30,)
-        pv = np.dot([0, 0.22, -2.3], up)
+        pipes = (0.50,) if car == 0 else (0.54,)
+        pv = np.dot([0, 0.27 if car == 0 else 0.24, -2.3], up)
         py = 87 - (pv - vg) * S
         print(f'{name}: door x {round(hinge * S) - 2}, door y {top}, '
               f'flame x {[round(48 - p * S) - 8 for p in pipes] + [round(48 + p * S) - 8 for p in pipes]}, '

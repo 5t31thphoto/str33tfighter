@@ -53,6 +53,11 @@ static float sdCylZ(v3 p, float r, float hz) {
     float dz = fabsf(p.z) - hz, dr = sqrtf(p.x * p.x + p.y * p.y) - r;
     return minf(maxf(dz, dr), 0) + len(V(maxf(dz, 0), maxf(dr, 0), 0));
 }
+static float sdCapsule(v3 p, v3 a, v3 b, float r) {
+    v3 pa = sub(p, a), ba = sub(b, a);
+    float h = clampf(dot(pa, ba) / dot(ba, ba), 0, 1);
+    return len(sub(pa, mul(ba, h))) - r;
+}
 static float sdCapsuleX(v3 p, float x0, float x1, float r) {
     float x = clampf(p.x, x0, x1);
     return len(V(p.x - x, p.y, p.z)) - r;
@@ -104,15 +109,15 @@ typedef struct {
 static const v2 cvSide[] = {
     {-2.20f, 0.22f}, {-2.23f, 0.34f}, {-2.235f, 0.58f}, {-2.21f, 0.79f}, {-1.98f, 0.85f},
     {-1.62f, 0.91f}, {-1.30f, 1.03f}, {-0.85f, 1.18f}, {-0.40f, 1.255f}, {0.10f, 1.26f},
-    {0.30f, 1.22f}, {0.66f, 0.97f}, {1.20f, 0.90f}, {1.75f, 0.84f}, {2.10f, 0.74f},
+    {0.30f, 1.22f}, {0.66f, 0.93f}, {1.20f, 0.85f}, {1.75f, 0.79f}, {2.10f, 0.70f},
     {2.225f, 0.62f}, {2.23f, 0.44f}, {2.16f, 0.24f}, {1.60f, 0.20f}, {-1.70f, 0.20f}};
 static const v2 cvPlanHalf[] = {
     {0.00f, -2.235f}, {0.62f, -2.23f}, {0.80f, -2.10f}, {0.880f, -1.75f}, {0.885f, -1.25f},
     {0.865f, -0.70f}, {0.845f, -0.20f}, {0.855f, 0.45f}, {0.875f, 1.25f}, {0.86f, 1.70f},
     {0.78f, 2.05f}, {0.58f, 2.225f}, {0.00f, 2.235f}};
 static const v2 cvSectHalf[] = {
-    {0.00f, 0.18f}, {0.70f, 0.19f}, {0.84f, 0.27f}, {0.880f, 0.45f}, {0.885f, 0.64f},
-    {0.865f, 0.78f}, {0.79f, 0.87f}, {0.64f, 0.91f}, {0.585f, 1.02f}, {0.52f, 1.17f},
+    {0.00f, 0.18f}, {0.70f, 0.19f}, {0.84f, 0.27f}, {0.880f, 0.45f}, {0.885f, 0.62f},
+    {0.862f, 0.74f}, {0.80f, 0.81f}, {0.64f, 0.845f}, {0.59f, 0.97f}, {0.52f, 1.15f},
     {0.40f, 1.255f}, {0.00f, 1.27f}};
 
 /* Ferrari Testarossa: L 4.485, W 1.976, H 1.13 m, wheelbase 2.55 */
@@ -172,14 +177,28 @@ static float corvette(v3 p, int *mat) {
     const CarDef *c = &DEF[0];
     v3 q = V(fabsf(p.x), p.y, p.z);
     float d = bodySdf(c, p);
-    /* subtle raised rear-fender crowns either side of the deck */
+    /* raised rear-fender crowns either side of the deck */
     float crown = sdEllipsoid(sub(q, V(0.70f, 0.80f, -1.35f)), V(0.20f, 0.07f, 0.75f));
     d = smin(d, crown, 0.06f);
+    /* the centre spine running down the split fastback onto the deck */
+    float spine = minf(sdCapsule(p, V(0, 1.245f, -0.40f), V(0, 0.905f, -1.62f), 0.022f),
+                       sdCapsule(p, V(0, 0.905f, -1.62f), V(0, 0.842f, -2.00f), 0.022f));
+    d = smin(d, spine, 0.03f);
     *mat = M_BODY;
-    float bump = sdCapsuleX(sub(q, V(0, 0.45f, -2.265f)), 0.20f, 0.80f, 0.028f);
+    /* bumper blades: wrap around the corners with hooked ends */
+    float bump = minf(sdCapsuleX(sub(q, V(0, 0.47f, -2.265f)), 0.24f, 0.76f, 0.028f),
+                 minf(sdCapsule(q, V(0.76f, 0.47f, -2.265f), V(0.86f, 0.36f, -2.17f), 0.026f),
+                      sdCapsule(q, V(0.24f, 0.47f, -2.265f), V(0.215f, 0.38f, -2.255f), 0.024f)));
     if (bump < d) { d = bump; *mat = M_CHROME; }
-    float ex = sdCylZ(sub(q, V(0.38f, 0.215f, -2.12f)), 0.038f, 0.14f);
+    /* twin exhausts through the valance */
+    float ex = sdCylZ(sub(q, V(0.50f, 0.27f, -2.12f)), 0.04f, 0.14f);
     if (ex < d) { d = ex; *mat = M_CHROME; }
+    /* left door mirror and rear-fender antenna */
+    float mir = minf(sdEllipsoid(sub(p, V(-0.93f, 1.00f, 0.35f)), V(0.065f, 0.045f, 0.065f)),
+                     sdCapsule(p, V(-0.86f, 0.93f, 0.38f), V(-0.92f, 0.99f, 0.36f), 0.014f));
+    if (mir < d) { d = mir; *mat = M_CHROME; }
+    float ant = sdCapsule(p, V(-0.62f, 0.86f, -1.60f), V(-0.67f, 1.22f, -1.82f), 0.017f);
+    if (ant < d) { d = ant; *mat = M_CHROME; }
     float t = tyres(c, p);
     if (t < d) { d = t; *mat = M_TIRE; }
     return d;
@@ -192,9 +211,14 @@ static float testarossa(v3 p, int *mat) {
     /* engine cover sits lower between the flying buttresses */
     float channel = sdRoundBox(sub(p, V(0, 1.10f, -1.60f)), V(0.47f, 0.17f, 0.98f), 0.03f);
     d = smax(d, -channel, 0.025f);
+    /* body-colour door mirrors on stalks */
+    float mir = minf(sdRoundBox(sub(q, V(1.045f, 1.00f, 0.55f)), V(0.065f, 0.045f, 0.035f), 0.02f),
+                     sdCapsule(q, V(0.93f, 0.96f, 0.60f), V(1.00f, 0.99f, 0.56f), 0.016f));
+    d = minf(d, mir);
     *mat = M_BODY;
-    float ex = minf(sdCylZ(sub(q, V(0.24f, 0.215f, -2.16f)), 0.034f, 0.12f),
-                    sdCylZ(sub(q, V(0.335f, 0.215f, -2.16f)), 0.034f, 0.12f));
+    /* quad exhausts in two pairs under the lamps */
+    float ex = minf(sdCylZ(sub(q, V(0.48f, 0.24f, -2.16f)), 0.036f, 0.12f),
+                    sdCylZ(sub(q, V(0.60f, 0.24f, -2.16f)), 0.036f, 0.12f));
     if (ex < d) { d = ex; *mat = M_CHROME; }
     float t = tyres(c, p);
     if (t < d) { d = t; *mat = M_TIRE; }
@@ -258,12 +282,13 @@ static int decal(v3 p, v3 n, int mat) {
         float cy = rear ? c->wheelR : c->wheelRf, cz = rear ? c->axleR : c->axleF;
         float r = sqrtf((p.y - cy) * (p.y - cy) + (p.z - cz) * (p.z - cz));
         if (fabsf(n.x) > 0.7f && r < (CAR ? 0.21f : 0.19f)) return r < 0.06f ? M_TRIM2 : M_CHROME;
+        if (fabsf(n.x) < 0.6f && fmodf(p.y * 34.0f + 10.0f, 1.0f) < 0.38f) return M_TRIM;   /* tread blocks */
         return M_TIRE;
     }
     if (mat == M_CHROME) {
         if (n.z < -0.8f && p.z < -2.24f) {                  /* exhaust bore */
-            float bx = CAR ? (q.x < 0.29f ? 0.24f : 0.335f) : 0.38f;
-            if (sqrtf((q.x - bx) * (q.x - bx) + (p.y - 0.215f) * (p.y - 0.215f)) < (CAR ? 0.02f : 0.024f))
+            float bx = CAR ? (q.x < 0.54f ? 0.48f : 0.60f) : 0.50f, by = CAR ? 0.24f : 0.27f;
+            if (sqrtf((q.x - bx) * (q.x - bx) + (p.y - by) * (p.y - by)) < (CAR ? 0.021f : 0.025f))
                 return M_TRIM;
         }
         return M_CHROME;
@@ -272,41 +297,59 @@ static int decal(v3 p, v3 n, int mat) {
     int rear = n.z < -0.72f && p.z < rearZ[CAR] + 0.12f;
     if (p.y < 0.215f) return M_TRIM;                         /* sills / underbody */
     if (!CAR) {
-        /* split rear window on the fastback */
+        /* split rear window on the fastback, chrome surrounds */
         if (n.y > 0.25f && n.z < -0.30f && p.z > -1.62f && p.z < -0.45f && p.y > 0.93f) {
             float half = 0.47f - (p.y - 0.93f) * 0.45f;
-            if (q.x < 0.028f) return M_BODY;                 /* the split */
-            if (q.x < half && p.z > -1.52f) return M_GLASS;
+            if (q.x < 0.034f) return M_BODY;                 /* the split / spine */
+            if (p.z > -1.52f && q.x < half) {
+                if (q.x < 0.058f || q.x > half - 0.03f || p.z < -1.47f || p.y > 1.19f) return M_CHROME;
+                return M_GLASS;
+            }
         }
         if (fabsf(n.x) > 0.5f && p.y > 0.93f && p.z > -1.05f && p.z < 0.55f) return M_GLASS;
+        /* round crossed-flags emblem at the foot of the split */
+        if (n.y > 0.3f && p.y > 0.84f) {
+            float r = sqrtf(q.x * q.x + (p.z + 1.72f) * (p.z + 1.72f));
+            if (r < 0.045f) return M_ACCENT;
+            if (r < 0.064f) return M_CHROME;
+        }
         if (rear) {
             float lx[2] = {0.43f, 0.65f};
             for (int i = 0; i < 2; i++) {
-                float r = sqrtf((q.x - lx[i]) * (q.x - lx[i]) + (p.y - 0.635f) * (p.y - 0.635f));
-                if (r < 0.068f) return M_LIGHT;
-                if (r < 0.082f) return M_CHROME;
+                float dx = q.x - lx[i], dy = p.y - 0.635f;
+                float r = sqrtf(dx * dx + dy * dy);
+                if (r < 0.068f) {
+                    if ((dx + 0.022f) * (dx + 0.022f) + (dy - 0.024f) * (dy - 0.024f) < 0.00025f) return M_PLATE;  /* glint */
+                    return M_LIGHT;
+                }
+                if (r < 0.084f) return M_CHROME;
             }
             if (q.x < 0.16f && p.y > 0.37f && p.y < 0.47f) return M_PLATE;
-            if (q.x < 0.04f && p.y > 0.60f && p.y < 0.66f) return M_ACCENT;   /* crossed-flags badge */
+            /* "Corvette" script, right side above the lamps */
+            if (p.x > 0.46f && p.x < 0.66f && p.y > 0.735f && p.y < 0.762f &&
+                fmodf(p.x * 70.0f, 1.0f) < 0.55f) return M_CHROME;
         }
         return M_BODY;
     }
     /* Testarossa */
     if (n.z < -0.6f && p.y > 0.95f && p.z > -0.70f && p.z < -0.45f && q.x < 0.44f) return M_GLASS;
     if (fabsf(n.x) > 0.5f && p.y > 0.93f && p.z > -0.55f && p.z < 0.85f && q.x < 0.80f) return M_GLASS;
-    if (n.y > 0.75f && q.x < 0.42f && p.z > -2.05f && p.z < -0.72f && p.y < 0.98f &&
-        fmodf(-p.z * 13.0f, 1.0f) < 0.32f) return M_TRIM;   /* engine-cover louvres */
+    if (n.y > 0.6f && q.x < 0.44f && p.z > -2.10f && p.z < -0.66f && p.y < 0.99f)
+        return fmodf(-p.z * 13.0f, 1.0f) < 0.75f ? M_TRIM : M_TRIM2;   /* black louvred engine cover */
     if (fabsf(n.x) > 0.75f && p.y > 0.40f && p.y < 0.70f && p.z > -1.05f && p.z < 0.55f &&
         fmodf((p.y - 0.40f) * 20.0f, 1.0f) < 0.42f) return M_TRIM;   /* side strakes */
     if (rear) {
         if (p.y > 0.40f && p.y < 0.725f && q.x < 0.95f) {
+            if (q.x < 0.03f && p.y > 0.50f && p.y < 0.63f) return M_CHROME;      /* prancing-horse badge */
             if (fmodf((p.y - 0.40f) / 0.0405f, 1.0f) < 0.46f) return M_TRIM;  /* slat */
-            if (q.x > 0.40f && q.x < 0.91f) return M_LIGHT;                     /* lamps behind slats */
+            if (q.x > 0.40f && q.x < 0.50f) return M_PLATE;                     /* reverse lamps */
+            if (q.x > 0.50f && q.x < 0.91f) return M_LIGHT;                     /* tail lamps behind slats */
             return M_TRIM2;
         }
-        if (q.x < 0.19f && p.y > 0.27f && p.y < 0.36f) return M_PLATE;
-        if (p.y < 0.36f) return M_TRIM;                      /* diffuser */
-        if (p.y > 0.78f && p.y < 0.80f && q.x < 0.06f) return M_ACCENT;    /* badge */
+        /* lettering above the grille */
+        if (p.y > 0.755f && p.y < 0.778f && q.x < 0.16f && fmodf(p.x * 55.0f + 20.0f, 1.0f) < 0.55f) return M_CHROME;
+        if (q.x < 0.19f && p.y > 0.26f && p.y < 0.34f) return M_PLATE;
+        if (p.y < 0.34f) return M_TRIM;                      /* black valance */
     }
     return M_BODY;
 }
