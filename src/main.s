@@ -73,6 +73,8 @@ curve_idx:      .res 2
 curve_timer:    .res 2
 bg2_fp:         .res 2
 bg2_scroll:     .res 2
+cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
+mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
 post_z:         .res POST_COUNT*2
 
 joy_cont:       .res 4
@@ -453,6 +455,14 @@ EnterFight:
         lda     #SC_FIGHT
         sta     scene
         RW a8
+        ; cloud/mountain raster split: V-IRQ at line 32
+        IRQ_set 32, IrqSplit
+        lda     SFX_nmitimen
+        and     #NMI_HV_TIMER_MASK
+        ora     #NMI_V_TIMER_ON
+        sta     SFX_nmitimen
+        sta     NMITIMEN
+        cli
         jmp     ScreenOn
 
 @car:   RW_assume a16i16
@@ -929,9 +939,17 @@ VBL:
         lda     mosaic_v
         sta     MOSAIC
 
-        lda     bg2_scroll
+        ldx     bg2_scroll              ; the fight splits BG2: clouds above line
+        stx     mtn_latch               ; 32 scroll on their own (IRQ restores the
+        ldy     scene                   ; mountains' scroll at line 32)
+        cpy     #SC_FIGHT
+        bne     :+
+        ldx     cloud_scroll
+:       RW a16
+        txa
+        RW a8
         sta     BG2HOFS
-        lda     bg2_scroll+1
+        xba
         sta     BG2HOFS
 
         ldx     hofs_pub
@@ -1019,6 +1037,16 @@ VBL:
 BRAKE_LAMP13    = $001F                 ; pure red
 BRAKE_LAMP14    = $52DF                 ; hot white-red
 BrakeCgAdd:     .byte 128 + 13, 0, 144 + 13, 0
+
+; V-IRQ at line 32 (fight only): mountains below, clouds above. Runs on any
+; register widths / data bank, so long addressing only. Line 32 is open sky.
+IrqSplit:
+        RW_assume a8
+        lda     f:mtn_latch
+        sta     f:BG2HOFS
+        lda     f:mtn_latch+1
+        sta     f:BG2HOFS
+        rtl
 
 UploadJump:
         .addr   UplNone, UplCgram, UplStarsOn, UplStarsOff, UplHud, UplCar

@@ -26,6 +26,10 @@ ScreenOn:
 ; PPU state shared by the menu screens.
 MenuPpu:
         RW_assume a8i16
+        lda     SFX_nmitimen            ; no raster split outside the fight
+        and     #NMI_HV_TIMER_MASK
+        sta     SFX_nmitimen
+        sta     NMITIMEN
         lda     #$09
         sta     BGMODE
         lda     #(((VRAM_BG1_MAP >> 1) >> 10) << 2) | 0     ; 32x32

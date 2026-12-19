@@ -130,6 +130,15 @@ WorldUpdate:
         lsr
         lsr
         sta     bg2_scroll
+        lsr                             ; clouds: half the parallax, plus a drift
+        sta     cloud_scroll
+        lda     frame_count
+        lsr
+        lsr
+        lsr
+        clc
+        adc     cloud_scroll
+        sta     cloud_scroll
 
         ; ---- roadside posts move toward the camera and recycle
         ldx     #0

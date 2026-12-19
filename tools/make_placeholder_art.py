@@ -453,8 +453,9 @@ def mountains():
                 px[x, y] = c
 
     rc = random.Random(3)
-    # clouds: a few flat-bottomed cumulus banks in rows 0-31
-    for cx, cy, w in ((40, 36, 70), (150, 26, 44), (232, 40, 90), (360, 30, 60), (452, 42, 50)):
+    # clouds: a few flat-bottomed cumulus banks, kept inside rows 0-31 (that band
+    # scrolls on its own, slower than the mountains: a raster split at line 33)
+    for cx, cy, w in ((40, 30, 70), (150, 22, 44), (232, 29, 90), (360, 25, 60), (452, 30, 50)):
         for k in range(int(w / 9)):
             bx = cx + k * 9 + rc.randint(-3, 3)
             br = rc.randint(5, 9)
