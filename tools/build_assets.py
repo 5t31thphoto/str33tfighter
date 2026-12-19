@@ -133,13 +133,16 @@ bg3 = [np.zeros((8, 8), np.uint8)]                       # tile 0 blank
 FONT_BASE = len(bg3)
 for i in range(len(FONT_CHARS)):
     bg3.append(font_img[:, i * 8:i * 8 + 8])
-BAR_BASE = len(bg3)                                       # 9 tiles: n px filled from the left
-for n in range(9):
-    t = np.full((8, 8), 3, np.uint8)
-    t[0, :] = 1
-    t[7, :] = 1
-    t[1:7, :n] = 2
-    bg3.append(t)
+BAR_BASE = len(bg3)                                       # 81 tiles: y px health, then r px damage trail
+for y in range(9):
+    for r in range(9):
+        t = np.full((8, 8), 1, np.uint8)                  # 1 = dark (frame / empty)
+        rr = min(r, 8 - y)
+        t[1:7, :y] = 2                                    # 2 = health
+        t[1:7, y:y + rr] = 3                              # 3 = damage trail
+        t[0, :] = 1
+        t[7, :] = 1
+        bg3.append(t)
 PIP_BASE = len(bg3)                                       # empty, full
 for full in (0, 1):
     t = np.zeros((8, 8), np.uint8)
@@ -196,8 +199,10 @@ const('BG3_PIP', PIP_BASE)
 BG3_PRIO = 1 << 13
 ATTR_TEXT = BG3_PRIO | (0 << 10)
 ATTR_BAR = BG3_PRIO | (1 << 10)
+ATTR_BARFLASH = BG3_PRIO | (3 << 10)                      # bar flashes white when hit
 ATTR_STAR = (2 << 10)
 const('ATTR_BAR', ATTR_BAR)
+const('ATTR_BARFLASH', ATTR_BARFLASH)
 const('ATTR_TEXT', ATTR_TEXT)
 
 STAR_ROW0, STAR_ROWS = 3, 7                     # rows 3-9 (row 10 is big lettering)
@@ -438,7 +443,8 @@ def shade(rgb, tint, night, glow=None):
 CAR_GLOW = {13: 'c02018', 14: 'ff5030'}
 MISC_EMISSIVE = {5, 6, 7, 8, 9, 10, 11, 12, 13}
 DARK_SMOKE = {3: '58565a', 4: '38363a', 14: '201e22'}
-HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '101014', 6: 'ffd020', 7: 'c02020',
+HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '181820', 6: 'ffd020', 7: 'e03018',
+       13: '181820', 14: 'ffffff', 15: 'ff8060',
        9: 'f0ffff', 10: '8090b0', 11: '404868',
        17: '00e020', 18: 'ffffff', 19: 'b8e8f0',             # big lettering, top half
        21: '00e020', 22: '00a8a0', 23: '6a1a70'}             # big lettering, bottom half

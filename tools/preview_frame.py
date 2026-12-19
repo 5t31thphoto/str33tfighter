@@ -133,8 +133,8 @@ def main():
     bg3 = {}
     row1 = [0] * 32
     for i in range(12):
-        row1[2 + i] = (k['BG3_BAR'] + 8) | k['ATTR_BAR']
-        row1[29 - i] = (k['BG3_BAR'] + 8) | k['ATTR_BAR'] | 0x4000
+        row1[2 + i] = (k['BG3_BAR'] + 8 * 9) | k['ATTR_BAR']
+        row1[29 - i] = (k['BG3_BAR'] + 8 * 9) | k['ATTR_BAR'] | 0x4000
     bg3[1] = row1
     bg3[2] = tabs['HudRow2Base']
     msgs = tabs['MsgTable']

@@ -107,6 +107,9 @@ p_timer:        .res 4
 p_move:         .res 4
 p_hp:           .res 4
 p_hp_shown:     .res 4
+p_trail:        .res 4          ; health bar: red damage trail
+p_trail_t:      .res 4          ; ... frames before it drains
+p_barflash:     .res 4          ; bar flashes white when hit
 p_facing:       .res 4          ; 0 = opponent to the right, 1 = to the left
 p_block:        .res 4
 p_stun:         .res 4

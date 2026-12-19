@@ -65,6 +65,12 @@ GameInit:
         sta     msg13
         sta     p_hp_shown
         sta     p_hp_shown+2
+        stz     p_trail
+        stz     p_trail+2
+        stz     p_trail_t
+        stz     p_trail_t+2
+        stz     p_barflash
+        stz     p_barflash+2
         sta     p_wins_shown
         sta     p_wins_shown+2
         stz     p_wins
