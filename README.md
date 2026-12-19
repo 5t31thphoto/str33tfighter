@@ -15,6 +15,7 @@ pip install pillow numpy
 make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugger)
 ```
 `make` regenerates `data/` from `assets/` whenever a PNG or tool script changes.
+`python3 tools/check_rw.py` statically checks register widths (8/16-bit) across branches and calls. It catches the classic libSFX bug where code after an early `RW a8 / rts` gets assembled in the wrong mode. CI runs it before every build.
 
 **Run:** Mesen 2 / MesenCE is recommended because its debugger loads `str33tfighter.cpu.sym`. bsnes and snes9x also work.
 

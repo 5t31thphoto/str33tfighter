@@ -408,7 +408,7 @@ table('SunY', '.byte', sun_y)
 # Headlights: each car throws a cone of light on the road ahead (color window
 # per line via HDMA + additive fixed color, see src/world.s BuildBeams).
 # =============================================================================
-BEAM_S0, BEAM_S1 = 8, 96                 # road lines lit (far .. near)
+BEAM_S0, BEAM_S1 = 8, 46                 # road lines lit (far .. just below the car roofs)
 const('BEAM_S0', BEAM_S0)
 const('BEAM_S1', BEAM_S1)
 CAR_S = CAR_GROUND - HORIZON            # road line under the cars (104)
@@ -425,7 +425,7 @@ for lvl in range(LIGHT_LEVELS):
             t.append(0xC0)
         f = 0.0
         if BEAM_S0 <= s <= BEAM_S1:
-            f = min(1.0, (s - BEAM_S0) / 40) ** 0.7
+            f = min(1.0, (s - BEAM_S0) / 30) ** 0.7
         i = round(lvl * 1.7 * f)                       # max ~12/31
         t += bytes((0x60 | min(31, i), 0x80 | min(31, round(i * 0.55))))
     t.append(0)

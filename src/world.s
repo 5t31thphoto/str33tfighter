@@ -257,10 +257,11 @@ BuildBeams:
         sta     zp_w
         sta     win_pub
         lda     light_level             ; daytime: fixed color is 0, skip the work
-        bne     :+
+        bne     @night
         RW a8
         rts
-:       ldx     #0
+@night: RW_assume a16i16                ; reached from the a16 branch above
+        ldx     #0
 @car:   lda     p_x,x                   ; lane offset from screen centre
         lsr
         lsr
