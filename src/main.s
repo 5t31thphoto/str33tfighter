@@ -195,6 +195,18 @@ car_dy:         .res 2
 car_fx1:        .res 2
 car_fx2:        .res 2
 car_fy:         .res 2
+p_bot:          .res 4          ; 1 = CPU drives this car
+p_dmg:          .res 4          ; damage level 0..2
+p_palbank:      .res 4          ; bank of p_palsrc
+bot_hold:       .res 4          ; frames left on the bot's current input
+bot_in:         .res 4          ; abstract input (RIGHT = toward the opponent)
+bot_mp:         .res 4          ; input macro pointer (0 = none)
+bot_prev:       .res 4
+b_dist:         .res 2
+rng:            .res 2
+sel_timer:      .res 2          ; car select countdown (frames)
+aud_int:        .res 2          ; music intensity 0..3 -> APUIO2
+aud_rev:        .res 2          ; engine rev 0..255 -> APUIO3
 
 ;-------------------------------------------------------------------------------
 .segment "CODE"
@@ -216,6 +228,11 @@ Main:
         lda     #1
         sta     sel_cur+2
         stz     frame_count
+        lda     #$ACE1
+        sta     rng
+        stz     aud_rev
+        stz     p_bot
+        stz     p_bot+2
         stz     sfx_req
         stz     nmi_ready
         lda     #SC_NONE
@@ -237,6 +254,7 @@ MainLoop:
         ldx     scene
         jsr     (UpdateJump,x)
         jsr     SendSfx
+        jsr     SendAudio
         lda     #1
         sta     nmi_ready
 :       lda     nmi_ready               ; busy-wait: VBL clears the flag
@@ -371,6 +389,7 @@ EnterFight:
 
 FightUpdate:
         RW_assume a8i16
+        jsr     BotInput
         jsr     GameUpdate
         jsr     WorldUpdate
         jsr     RoadBuild
@@ -384,6 +403,19 @@ FightUpdate:
 SetupCars:
         RW_assume a8i16
         RW a16
+        lda     rng                     ; stir the bots' dice with the menu time
+        eor     frame_count
+        bne     :+
+        lda     #$ACE1
+:       sta     rng
+        stz     bot_hold
+        stz     bot_hold+2
+        stz     bot_mp
+        stz     bot_mp+2
+        stz     bot_in
+        stz     bot_in+2
+        stz     bot_prev
+        stz     bot_prev+2
         lda     sel_cur
         sta     p_car
         lda     sel_cur+2
@@ -408,16 +440,8 @@ SetupCars:
         adc     tmp1
         adc     tmp0
         sta     p_carbase,x
-        lda     p_car,x                 ; palette set (car*2 + alt) * 2048
-        asl
-        ora     p_alt,x
-        xba
-        asl
-        asl
-        asl
-        clc
-        adc     #.loword(CarKf)
-        sta     p_palsrc,x
+        stz     p_dmg,x
+        jsr     CarPalSrc               ; palette set for (car, alt, damage)
         inx
         inx
         cpx     #4
@@ -467,6 +491,72 @@ SetupCars:
         rts
 
 .include "src/scenes.s"
+.include "src/bot.s"
+
+;-------------------------------------------------------------------------------
+; Music intensity and engine rev for the SPC700 (ports 2 and 3), every frame.
+; Fight: intensity follows the lower health bar; the engine idles, revs on
+; dashes and roars with nitro flames. Menus: no engine.
+SendAudio:
+        RW_assume a8i16
+        RW a16
+        ldx     scene
+        lda     AudSceneInt,x
+        stz     tmp0                    ; engine target
+        cpx     #SC_FIGHT
+        bne     @set
+        lda     p_hp
+        cmp     p_hp+2
+        bcc     :+
+        lda     p_hp+2
+:       ldy     #1
+        cmp     #DMG1_HP
+        bcs     :+
+        ldy     #2
+        cmp     #DMG2_HP
+        bcs     :+
+        ldy     #3
+:       lda     #60
+        sta     tmp0
+        lda     p_vx
+        ora     p_vx+2
+        beq     :+
+        lda     #110
+        sta     tmp0
+:       lda     p_flames
+        ora     p_flames+2
+        beq     :+
+        lda     #190
+        sta     tmp0
+:       tya
+@set:   sta     aud_int
+        lda     tmp0
+        bne     :+
+        stz     aud_rev                 ; engine off right away
+        bra     @send
+:       sec                             ; rev += (target - rev) / 8
+        sbc     aud_rev
+        cmp     #$8000
+        ror
+        cmp     #$8000
+        ror
+        cmp     #$8000
+        ror
+        clc
+        adc     aud_rev
+        sta     aud_rev
+@send:  RW a8
+        lda     aud_int
+        sta     APUIO2
+        lda     aud_rev
+        bne     :+
+        lda     tmp0                    ; never send 0 while the engine is wanted
+        beq     :+
+        lda     #1
+:       sta     APUIO3
+        rts
+
+AudSceneInt:    .word 0, 1, 2, 1        ; title, select, VS, fight (overridden)
 
 ;-------------------------------------------------------------------------------
 ; Road buffer bookkeeping
@@ -731,7 +821,7 @@ UplCgram:
         adc     p_palsrc
         sta     A1T6L
         RW a8
-        lda     #^CarKf
+        lda     p_palbank
         sta     A1B6
         lda     #128
         sta     CGADD
@@ -745,6 +835,8 @@ UplCgram:
         adc     p_palsrc+2
         sta     A1T6L
         RW a8
+        lda     p_palbank+2
+        sta     A1B6
         lda     #144
         sta     CGADD
         ldx     #32

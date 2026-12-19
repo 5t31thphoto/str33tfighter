@@ -91,6 +91,8 @@ for s in range(ROAD_LINES):
             c = 6
         elif u <= 1.12:
             c = 3
+        elif u <= 1.19:
+            c = 2
         else:
             c = 1
         road[s, x] = c
@@ -100,18 +102,20 @@ road_map = road_map_a + [[(v & ~(7 << 10)) | (3 << 10) for v in row] for row in 
 blob('RoadTiles', 'road_tiles.bin', road_tiles)
 blob('RoadMap', 'road_map.bin', map_bytes_64x32(road_map))
 
-ROAD_PAL_A = {1: '4a8a34', 3: 'c82820', 4: '5c5c66', 5: 'eceff0', 6: 'e4e6e8'}
-ROAD_PAL_B = {1: '3e7a2c', 3: 'eceff0', 4: '575761', 5: '575761', 6: 'e4e6e8'}
+ROAD_PAL_A = {1: '4a8a34', 2: '8c8068', 3: 'c82820', 4: '5c5c66', 5: 'eceff0', 6: 'e4e6e8'}
+ROAD_PAL_B = {1: '3e7a2c', 2: '7e735c', 3: 'eceff0', 4: '575761', 5: '575761', 6: 'e4e6e8'}
 
 # =============================================================================
 # Mountains (BG2): 512 x 64, map rows 0-7, tile 0 forced blank
 # =============================================================================
 mtn, mtn_pal = load_indexed(f'{ASSETS}/bg/mountains.png')
-assert mtn.shape == (64, 512), 'mountains.png must be 512x64'
+assert mtn.shape == (96, 512), 'mountains.png must be 512x96 (32 rows of clouds, then 64 of horizon)'
 mtn_tiles, mtn_map = tiles_and_map(np.vstack([np.zeros((8, 512), np.uint8), mtn]), 4, lambda ty, tx: 4)
-# row 0 of that stack is blank -> tile 0 is the blank tile; drop the blank row from the map
-mtn_map = mtn_map[1:]
-assert len(mtn_tiles) // 32 <= 256, f'mountains use {len(mtn_tiles)//32} tiles (max 256)'
+# row 0 of that stack is blank -> tile 0 is the blank tile. Horizon -> map rows 0-7,
+# clouds -> map rows 28-31 (screen lines 0-31 with BG2VOFS = -33).
+blank_row = [mtn_map[0][0]] * 64
+mtn_map = mtn_map[5:13] + [blank_row] * 20 + mtn_map[1:5]
+assert len(mtn_tiles) // 32 <= 512, f'horizon uses {len(mtn_tiles)//32} tiles (max 512)'
 blob('MtnTiles', 'mtn_tiles.bin', mtn_tiles)
 blob('MtnMap', 'mtn_map.bin', map_bytes_64x32(mtn_map))
 MTN_GLOW = {7: 'ffd070'}       # city windows light up at night
@@ -186,7 +190,7 @@ def text_row(msg):
 
 MESSAGES = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3',
             'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + \
-           [f'{n} HIT COMBO' for n in range(2, 10)]
+           [f'{n} HIT COMBO' for n in range(2, 10)] + ['PRESS ANY BUTTON']
 inc.append('.segment "RODATA"')
 for i, m in enumerate(MESSAGES):
     name = 'MSG_' + (m.replace(' ', '_').replace('!', '').replace('.', '') or 'BLANK')
@@ -376,6 +380,7 @@ def shade(rgb, tint, night, glow=None):
 
 CAR_GLOW = {13: 'c02018', 14: 'ff5030'}
 MISC_EMISSIVE = {5, 6, 7, 8, 9, 10, 11, 12, 13}
+DARK_SMOKE = {3: '58565a', 4: '38363a', 14: '201e22'}
 HUD = {1: 'f0ffff', 2: '101014', 3: '00ff00', 5: '101014', 6: 'ffd020', 7: 'c02020',
        9: 'f0ffff', 10: '8090b0', 11: '404868'}
 
@@ -400,6 +405,12 @@ for k in range(KF):
         cg[160 + i] = bgr555(col)
     for i in range(1, 16):
         cg[176 + i] = bgr555(hexrgb('f0ffff'))
+    for i in range(1, 16):                     # OBJ palette 4: misc with dark smoke
+        col = misc_pal[i] if i in MISC_EMISSIVE else shade(misc_pal[i], tint, night)
+        col = DARK_SMOKE.get(i, col)
+        if i in DARK_SMOKE:
+            col = shade(hexrgb(DARK_SMOKE[i]), tint, night)
+        cg[192 + i] = bgr555(col)
     cg[0] = bgr555(zen)
     for v in cg:
         cgram_all += bytes((v & 0xff, v >> 8))
@@ -411,16 +422,48 @@ for k in range(KF):
     sky_all += b'\x00'
     stars_on.append(1 if night >= 0.6 else 0)
 blob('CgramKeys', 'cgram_keys.bin', bytes(cgram_all))
-# per-car tinted palettes: ((car*2 + alt) * 64 + k) * 32 bytes
-car_kf = bytearray()
-for pal in car_pals:
-    for k in range(KF):
-        zen, hor, tint, night = anchor_at(k)
-        car_kf += b'\0\0'
-        for i in range(1, 16):
-            v = bgr555(shade(pal[i], tint, night, CAR_GLOW.get(i)))
-            car_kf += bytes((v & 0xff, v >> 8))
-blob('CarKf', 'car_kf.bin', bytes(car_kf))
+# per-car tinted palettes, one set per damage level:
+# CarKf<d>: ((car*2 + alt) * 64 + k) * 32 bytes
+
+
+def damaged(pal, lvl):
+    if lvl == 0:
+        return pal
+    out = list(pal)
+    dirt = (104, 90, 72)
+
+    def wear(c, desat, dark, mix):
+        g = 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]
+        c = tuple(c[i] + (g - c[i]) * desat for i in range(3))
+        c = tuple(c[i] * dark for i in range(3))
+        return tuple(c[i] + (dirt[i] - c[i]) * mix for i in range(3))
+    k = (0.3, 0.9, 0.1) if lvl == 1 else (0.55, 0.74, 0.22)
+    for i in range(6, 11):
+        out[i] = wear(pal[i], *k)
+    out[15] = wear(pal[15], k[0], k[1], k[2] * 0.5)
+    for i in (11, 12):
+        out[i] = wear(pal[i], 0.3 * lvl, 1 - 0.12 * lvl, 0.1 * lvl)
+    if lvl == 2:
+        out[4] = lerp(pal[4], (70, 74, 80), 0.5)       # glass clouded over
+        out[5] = (206, 210, 214)                        # crazed cracks catching light
+        out[14] = tuple(v * 0.55 for v in pal[14])      # a busted taillight
+    else:
+        out[5] = lerp(pal[5], (160, 160, 164), 0.35)
+    return out
+
+
+CarKfAddr, CarKfBank = [], []
+for lvl in range(3):
+    car_kf = bytearray()
+    for pal in car_pals:
+        dpal = damaged(pal, lvl)
+        for k in range(KF):
+            zen, hor, tint, night = anchor_at(k)
+            car_kf += b'\0\0'
+            for i in range(1, 16):
+                v = bgr555(shade(dpal[i], tint, night, CAR_GLOW.get(i)))
+                car_kf += bytes((v & 0xff, v >> 8))
+    blob(f'CarKf{lvl}', f'car_kf{lvl}.bin', bytes(car_kf))
 blob('SkyTables', 'sky_tables.bin', bytes(sky_all))
 const('SKY_TABLE_SIZE', SKY_TABLE_SIZE)
 table('KfStars', '.byte', stars_on)
@@ -549,6 +592,8 @@ inc.append('.segment "RODATA"')
 labels = [l for l, _, _ in car_frame_blobs]
 table('CarFrameAddr', '.word', [f'.loword({l})' for l in labels], 8)
 table('CarFrameBank', '.byte', [f'^{l}' for l in labels], 8)
+table('CarKfAddr', '.word', [f'.loword(CarKf{d})' for d in range(3)])
+table('CarKfBank', '.word', [f'^CarKf{d}' for d in range(3)])
 table('VsMapAddr', '.word', [f'.loword(VsMaps{a})' for a in range(NCARS)], 8)
 table('VsMapBank', '.word', [f'^VsMaps{a}' for a in range(NCARS)], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)

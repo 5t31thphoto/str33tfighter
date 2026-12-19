@@ -1,7 +1,7 @@
 ; Str33t Fighter - shared constants
 ; Byte addresses unless noted. VRAM layout (64 KB):
-;   $0000-$5FFF  BG1 tiles (road, 4bpp)
-;   $6000-$7FFF  BG2 tiles (horizon scenery, 4bpp)
+;   $0000-$3FFF  BG1 tiles (road, 4bpp; menus use up to $5FFF)
+;   $4000-$7FFF  BG2 tiles (horizon scenery + clouds, 4bpp, up to 512 tiles)
 ;   $8000-$8FFF  BG1 map 64x32
 ;   $9000-$9FFF  BG2 map 64x32
 ;   $A000-$B7FF  BG3 tiles (HUD/font/stars, 2bpp)
@@ -9,7 +9,7 @@
 ;   $C000-$FFFF  OBJ tiles (512 tiles; car slots streamed, rest resident)
 
 VRAM_BG1_TILES  = $0000
-VRAM_BG2_TILES  = $6000
+VRAM_BG2_TILES  = $4000
 VRAM_BG1_MAP    = $8000
 VRAM_BG2_MAP    = $9000
 VRAM_BG3_TILES  = $A000
@@ -108,6 +108,9 @@ MIN_SEP         = 84 << 4
 P1_START_X      = 84 << 4
 P2_START_X      = 172 << 4
 WINS_NEEDED     = 2
+DMG1_HP         = 58                    ; below: dented (palette wear, light smoke)
+DMG2_HP         = 30                    ; below: wrecked (dark smoke, sparks)
+SEL_SECONDS     = 10                    ; car select countdown; idle players become CPU
 
 ; Move kinds (what a ground move's active frames do); move ids live in fighter.s
 K_MELEE         = 0
@@ -135,6 +138,7 @@ OBJ_PAL_P1      = 0 << 1
 OBJ_PAL_P2      = 1 << 1
 OBJ_PAL_MISC    = 2 << 1
 OBJ_PAL_FLASH   = 3 << 1
+OBJ_PAL_SMOKE   = 4 << 1                ; misc palette with dark smoke
 
 ; Sound effect ids (match Audio/Driver.s700 Sfx tables; higher = higher priority)
 SFX_BLIP        = 1

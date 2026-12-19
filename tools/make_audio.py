@@ -115,14 +115,42 @@ ep_loop = np.sin(TAU * tl) + 0.12 * np.sin(TAU * 2 * tl)
 ep = np.tanh(np.concatenate([ep_att, ep_loop]) * 0.9)
 sizes['ep'] = save('ep', ep, loop_start=CYC * att_cycles, gain=0.85)
 
-# Bass: 128-sample cycle -> 250 Hz at $1000 (plays an octave below the EP table)
+# Bass: 128-sample cycle -> 250 Hz at $1000 (plays an octave below the EP table).
+# Synth bass: saw + square, low-passed, with a plucky bright attack.
 CYB = 128
+def bandsaw(t, n, roll=1.0):
+    return sum(np.sin(TAU * k * t) / k ** roll for k in range(1, n + 1))
 t = np.arange(CYB * 6) / CYB
-bass_att = np.sin(TAU * t) + 0.5 * np.exp(-t / 1.2) * np.sin(TAU * 2 * t) + 0.2 * np.exp(-t / 0.5) * np.sin(TAU * 3 * t)
+bright = np.exp(-t / 1.5)
+bass_att = (bandsaw(t, 12) * (0.35 + 0.65 * bright) + 0.6 * np.sin(TAU * t) +
+            0.25 * bright * np.sign(np.sin(TAU * t)))
 tl = np.arange(CYB) / CYB
-bass_loop = np.sin(TAU * tl) + 0.18 * np.sin(TAU * 2 * tl)
-bass = np.tanh(np.concatenate([bass_att, bass_loop]) * 1.3)
+bass_loop = bandsaw(tl, 12) * 0.35 + 0.6 * np.sin(TAU * tl)
+bass = np.tanh(np.concatenate([bass_att, bass_loop]) * 1.1)
 sizes['bass'] = save('bass', bass, loop_start=CYB * 6, gain=0.9)
+
+# Saw lead / stab: 64-sample cycle (same tuning as the EP), slightly detuned
+# second partial set baked into the attack, band-limited loop.
+t = np.arange(CYC * 16) / CYC
+saw_att = bandsaw(t, 14, 1.0) * (1 + 0.5 * np.exp(-t / 2)) + 0.3 * np.sin(TAU * 2.005 * t) * np.exp(-t / 4)
+tl = np.arange(CYC) / CYC
+saw_loop = bandsaw(tl, 14, 1.0)
+sizes['saw'] = save('saw', np.tanh(np.concatenate([saw_att, saw_loop]) * 0.7), loop_start=CYC * 16, gain=0.8)
+
+# Engine: one 512-sample loop = two firing pulses (62.5 Hz at $1000, 32 kHz).
+# Each pulse is a damped low resonance plus a little exhaust noise.
+CYE = 512
+te = np.arange(CYE)
+eng = np.zeros(CYE)
+for k, amp in ((0, 1.0), (CYE // 2, 0.8)):
+    tt = (te - k) % CYE
+    eng += amp * np.exp(-tt / 70) * np.sin(TAU * tt / 95)
+    eng += 0.35 * amp * np.exp(-tt / 25) * np.sin(TAU * tt / 31)
+noise = lowpass(rng.randn(CYE * 3), 0.25)[CYE * 2:]
+eng += 0.25 * noise
+eng = lowpass(np.tile(eng, 3), 0.3)[CYE:CYE * 2]
+eng -= eng.mean()
+sizes['engine'] = save('engine', np.tanh(eng * 1.5), loop_start=0, gain=0.9)
 
 # Hat (32 kHz, played at $1000)
 n = int(0.06 * 32000)
@@ -180,7 +208,7 @@ whoosh = sweep * np.sin(np.pi * tt / tt[-1]) ** 0.6 * 3 + 0.4 * np.sin(TAU * 70 
 sizes['whoosh'] = save('sfx_whoosh', whoosh, gain=0.9)
 
 # crash (KO)
-n = int(0.8 * SR)
+n = int(0.55 * SR)
 tt = np.arange(n) / SR
 crash = (lowpass(rng.randn(n), 0.5) * np.exp(-tt / 0.25) + 0.5 * highpass(rng.randn(n), 0.6) * np.exp(-tt / 0.12) +
          0.7 * np.sin(TAU * np.cumsum(70 * np.exp(-tt / 0.1) + 38) / SR) * np.exp(-tt / 0.2))
@@ -199,6 +227,30 @@ tt = np.arange(n) / SR
 jump = (np.sin(TAU * np.cumsum(200 + 2600 * tt) / SR) * np.exp(-tt / 0.08) +
         0.4 * highpass(rng.randn(n), 0.5) * np.exp(-tt / 0.05))
 sizes['jump'] = save('sfx_jump', jump, gain=0.8)
+
+# tyre chirp (diegetic hat): short squeal
+n = int(0.11 * SR)
+tt = np.arange(n) / SR
+f = 1750 + 180 * np.sin(TAU * 31 * tt)
+chirp = (np.sin(TAU * np.cumsum(f) / SR) * 0.8 + 0.4 * highpass(rng.randn(n), 0.4)) * \
+    np.minimum(1, tt / 0.008) * np.exp(-tt / 0.05)
+sizes['chirp'] = save('chirp', chirp, gain=0.8)
+
+# turbo blow-off (diegetic open hat): noise burst with flutter
+n = int(0.32 * SR)
+tt = np.arange(n) / SR
+flutter = 0.55 + 0.45 * np.sign(np.sin(TAU * (34 - 30 * tt) * tt * 2))
+turbo = highpass(lowpass(rng.randn(n), 0.55), 0.08) * np.exp(-tt / 0.11) * flutter * np.minimum(1, tt / 0.01)
+sizes['turbo'] = save('turbo', turbo, gain=0.8)
+
+# door slam (diegetic snare): body thud + latch click + rattle
+n = int(0.22 * SR)
+tt = np.arange(n) / SR
+door = (np.sin(TAU * np.cumsum(120 * np.exp(-tt / 0.03) + 70) / SR) * np.exp(-tt / 0.06) +
+        0.9 * highpass(rng.randn(n), 0.5) * np.exp(-tt / 0.012) +
+        0.3 * np.sin(TAU * 410 * tt) * np.exp(-tt / 0.05) +
+        0.25 * lowpass(rng.randn(n), 0.3) * np.exp(-((tt - 0.04) / 0.03) ** 2))
+sizes['door'] = save('door', np.tanh(door * 1.3), gain=0.9)
 
 print('BRR sizes:', sizes, 'total', sum(sizes.values()))
 

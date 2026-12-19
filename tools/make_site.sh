@@ -9,13 +9,15 @@ pv() { python3 tools/preview_frame.py --scale 1 "$@" > /dev/null; }
 pv --kf 18 --curve -90 --camz 40 --p1 3 --p2 1 --flames p1 --text "FIGHT!"        --out _site/shots/sunset.png
 pv --kf 12 --curve 60 --car1 2 --car2 5 --p1 1 --p2 3 --flames p2 --proj 124 --text "" --combo "3 HIT COMBO" --out _site/shots/day.png
 pv --kf 34 --curve 30 --car1 0 --car2 1 --p2 6 --p2lift 34 --text ""              --out _site/shots/night.png
-pv --kf 21 --curve -40 --car1 3 --car2 4 --p1 3 --p2 12 --flames p1 --text ""     --out _site/shots/delorean.png
+pv --kf 21 --curve -40 --car1 3 --car2 4 --p1 3 --p2 12 --flames p1 --dmg2 2 --text "" --out _site/shots/delorean.png
 python3 tools/make_screens.py --shots _site/shots > /dev/null
 cat > _site/CONTROLS.txt <<'TXT'
 STR33T FIGHTER - controls (both pads)
 
 FLOW     Title: START -> car select: d-pad picks, any face button locks in
-         -> VS -> best of 3 -> back to car select. Same car twice = alt paint.
+         -> VS -> best of 3 -> winner presses a button -> back to car select.
+         Same car twice = alt paint. Not locked in when the 10 s countdown
+         ends = the CPU drives your default car (play solo from either pad).
 
 GROUND   A jump | Y door slap | B handbrake whip | X exhaust blast
          L brake-check throw (beats block) | R nitro ram | hold back = block

@@ -20,7 +20,11 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 
 ## Flow
 
-Title screen → **car select** (both players pick from a 3×2 grid at the same time: d-pad moves, any face button or Start locks in) → **VS** screen → best-of-3 fight → back to car select, like the arcade. If both players pick the same car, P2 gets that car's alternate paint. There is no CPU opponent; it needs two pads.
+Title screen → **car select** (both players pick from a 3×2 grid at the same time: d-pad moves, any face button or Start locks in) → **VS** screen → best-of-3 fight → back to car select, like the arcade. If both players pick the same car, P2 gets that car's alternate paint.
+
+**CPU players:** the select screen counts down from 10. Anyone who hasn't locked in by zero gets their default car (P1 Stingray, P2 Testarossa) driven by the CPU (`src/bot.s`). So one person can play alone from either pad, and with nobody there two CPUs fight, back to select, and so on. After the match a human winner presses any button to go back to select; a CPU winner moves on by itself after a couple of seconds.
+
+**Damage:** as a car's health drops it gets dirtier and duller and starts trailing light smoke. Badly damaged, its glass is cracked, a taillight is out, and it trails dark smoke and sparks.
 
 **Cars:** '63 Stingray (Deep Lagoon, plum accent), Testarossa (Obsidian Plum, teal accent), Countach, '69 Charger, DeLorean, 930 Turbo.
 
@@ -78,11 +82,12 @@ The move tables at the top of `src/fighter.s` hold frame data for every move: st
 
 ## Sound
 
-The SPC700 runs a custom driver (`Audio/Driver.s700`) that composes a lofi/vaporwave track live, so it never repeats exactly:
-- rootless 7th/9th electric-piano chords from a pool of progressions in F, with a new progression every 4 bars;
-- random comping and bass patterns each bar, and a pentatonic random-walk melody;
-- swung boom-bap drums with humanized hats and quiet vinyl-crackle pops;
-- the echo unit with a soft low-pass FIR.
+The SPC700 runs a custom driver (`Audio/Driver.s700`) that composes a synthwave/lofi track live, so it never repeats exactly:
+- **Song form:** 8-bar sections (intro, groove, half-time, drive, break) that switch layers on and off. Each section draws a new A-minor chord progression and a new saw-lead riff. The riff mutates one note per bar, and the key moves after each full cycle.
+- **Intensity** (APU port 2) follows the lower health bar. As it drops, the tempo goes from about 99 to 142 BPM, and the kick, bass and hats are forced in. At the lowest health the DRIVE layer takes over: 16th-note octave bass, offbeat saw stabs, four on the floor, snare rolls and turbo blow-offs.
+- **Diegetic hits:** car sounds stand in for drums now and then: a door slam on the backbeat, a body-slam thud for the kick, a tyre chirp for a hat, a whoosh into the next section.
+- **Engine:** a looped engine drone (APU port 3 = rev). It idles under the fight, revs on dashes and roars with nitro.
+- The echo unit adds a soft low-pass FIR.
 
 Voice 7 plays sound effects. The game queues them with `PlaySfx`, which writes the id to APU port 0 and a new sequence number to port 1. The instruments and effects are synthesized and BRR-encoded by `tools/make_audio.py` (outputs are committed).
 

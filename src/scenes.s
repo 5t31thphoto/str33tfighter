@@ -227,6 +227,10 @@ EnterSelect:
         bne     :-
         stz     sel_lock
         stz     sel_lock+2
+        stz     p_bot
+        stz     p_bot+2
+        lda     #SEL_SECONDS * 60
+        sta     sel_timer
         stz     menu_timer
         lda     #SC_SELECT
         sta     scene
@@ -260,14 +264,18 @@ SelectUpdate:
 
         lda     sel_lock                ; both locked: short beat, then VS
         and     sel_lock+2
-        beq     :+
+        bne     @locked
+        jsr     SelCountdown
+        bra     @oam
+@locked:
         inc     menu_timer
         lda     menu_timer
         cmp     #45
         bcc     :+
         lda     #SC_VS
         sta     scene_req
-:       jsr     SelOam
+:
+@oam:   jsr     SelOam
         jsr     MenuUpload
         RW a8
         rts
@@ -282,6 +290,7 @@ SelPlayer:
         beq     @move
         lda     #1
         sta     sel_lock,x
+        stz     p_bot,x                 ; a person
         lda     #SFX_CRASH
         jmp     PlaySfx
 @move:  pha
@@ -305,6 +314,58 @@ SelPlayer:
         jmp     PlaySfx
 @out:   rts
 
+; Countdown in the middle of the names row. At zero, whoever has not locked in
+; gets their default car and the CPU drives it (both idle = CPU vs CPU).
+SelCountdown:
+        RW_assume a16i16
+        lda     sel_timer
+        beq     @expire
+        dec     sel_timer
+        lda     sel_timer               ; seconds left = ceil(t / 60)
+        clc
+        adc     #59
+        ldy     #0
+:       cmp     #60
+        bcc     :+
+        sbc     #60
+        iny
+        bra     :-
+:       tya                             ; two digits at columns 15-16
+        ldy     #0
+:       cmp     #10
+        bcc     :+
+        sbc     #10
+        iny
+        bra     :-
+:       clc
+        adc     #BG3_FONT + 1
+        ora     #ATTR_TEXT
+        sta     txt_row11 + 16*2
+        tya
+        beq     :+
+        clc
+        adc     #BG3_FONT + 1
+        ora     #ATTR_TEXT
+:       sta     txt_row11 + 15*2
+        rts
+@expire:
+        ldx     #0
+        jsr     @auto
+        ldx     #2
+        jsr     @auto
+        rts
+@auto:  lda     sel_lock,x
+        bne     :+
+        lda     SelDefault,x
+        sta     sel_cur,x
+        lda     #1
+        sta     sel_lock,x
+        sta     p_bot,x
+        lda     #SFX_CRASH
+        jsr     PlaySfx
+:       rts
+
+SelDefault: .word 0, 1                  ; Stingray for P1, Testarossa for P2
 SelLeft:    .word 2, 0, 1, 5, 3, 4
 SelRight:   .word 1, 2, 0, 4, 5, 3
 SelVert:    .word 3, 4, 5, 0, 1, 2
@@ -420,7 +481,15 @@ EnterVs:
         jsr     RightAlign
         lda     sel_cur+2
         jsr     PutCarName
-        lda     #1
+        lda     p_bot                   ; "CPU" under a car nobody picked
+        beq     :+
+        ldy     #.loword(txt_row13) + 1*2
+        jsr     PutCpu
+:       lda     p_bot+2
+        beq     :+
+        ldy     #.loword(txt_row13) + 28*2
+        jsr     PutCpu
+:       lda     #1
         sta     hud_dirty
         lda     #SFX_HIT
         jsr     PlaySfx
@@ -429,6 +498,17 @@ EnterVs:
         sta     scene
         RW a8
         jmp     ScreenOn
+
+; "CPU" at address y (a16i16)
+PutCpu:
+        RW_assume a16i16
+        lda     #(BG3_FONT + 13) | ATTR_TEXT
+        sta     a:0,y
+        lda     #(BG3_FONT + 26) | ATTR_TEXT
+        sta     a:2,y
+        lda     #(BG3_FONT + 31) | ATTR_TEXT
+        sta     a:4,y
+        rts
 
 VsUpdate:
         RW_assume a8i16

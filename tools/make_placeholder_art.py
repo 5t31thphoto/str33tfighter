@@ -272,17 +272,25 @@ def moon():
 
 
 def post(h, size):
-    """Roadside marker post, bottom-anchored, centred. 16 wide; tall posts 16x32."""
+    """Twin-arm highway streetlight, bottom-anchored, centred, 16 wide (tall ones 16x32)."""
     im = Image.new('P', (16, size), 0)
     d = ImageDraw.Draw(im)
-    w = max(1, round(h / 6))
-    x0 = 8 - w // 2
     top = size - h
-    d.rectangle((x0, top, x0 + w - 1, size - 1), fill=3)
-    band = max(1, h // 6)
-    d.rectangle((x0, top, x0 + w - 1, top + band - 1), fill=1)
-    ry = top + band + max(1, h // 10)
-    d.rectangle((x0, ry, x0 + w - 1, ry + band - 1), fill=5)
+    w = 1 if h < 12 else 2
+    x0 = 8 - w // 2
+    d.rectangle((x0, top, x0 + w - 1, size - 1), fill=14)          # pole
+    if w > 1:
+        d.line((x0 + w - 1, top, x0 + w - 1, size - 1), fill=2)    # shaded side
+    arm = max(2, min(7, h // 4))
+    d.line((8 - arm, top, 8 + arm - 1, top), fill=14)                # arms
+    if h >= 8:
+        d.point((8 - arm, top + 1), fill=6)                          # lamp heads
+        d.point((8 + arm - 1, top + 1), fill=6)
+        if h >= 20:
+            d.line((8 - arm, top + 1, 8 - arm + 2, top + 1), fill=6)
+            d.line((8 + arm - 3, top + 1, 8 + arm - 1, top + 1), fill=6)
+            d.line((8 - arm, top, 8 - arm + 2, top), fill=4)
+            d.line((8 + arm - 3, top, 8 + arm - 1, top), fill=4)
     return im
 
 
@@ -358,51 +366,114 @@ def nitro(k):
 
 
 # ---------------------------------------------------------------- mountains BG2
+# 512 x 96: rows 0-31 clouds (shown on screen lines 0-31 via BG2 map rows
+# 28-31), rows 32-95 the horizon (map rows 0-7). One 15-colour palette, tinted
+# by time of day; index 7 = city windows (glow at night).
 MTN_PAL = [(255, 0, 255)] + [hx(c) for c in (
-    '6a5a8c', '574878', '8a7aa8', '3c3a5c', '2c2a48', '24243a', '3a4058', 'd8d0e8')]
+    '9a98c4', '7674a8', '5a5886', 'eef0fa', 'b4bad8', '4a6a5e', 'ffd070',
+    '35503f', '27402f', '1b2c22', '3c4256', '2a2e3e', 'f6f6fb', 'd2d6e8', 'a6acc8')]
+FAR_L, FAR_M, FAR_D, SNOW, SNOW_S, HILL_L, WIN, HILL_D, TREE, TREE_D, CITY, CITY_D, CL_W, CL_M, CL_S = range(1, 16)
+
+
+def _noise1d(n, octaves, seed):
+    import random
+    r = random.Random(seed)
+    out = [0.0] * n
+    amp = 1.0
+    for o in range(octaves):
+        period = max(2, n >> (o + 2))
+        pts = [r.uniform(-1, 1) for _ in range(n // period + 2)]
+        for x in range(n):
+            i, f = divmod(x, period)
+            f /= period
+            f = f * f * (3 - 2 * f)
+            out[x] += amp * (pts[i % (n // period)] * (1 - f) + pts[(i + 1) % (n // period)] * f)
+        amp *= 0.5
+    return out
 
 
 def mountains():
-    Wm, Hm = 512, 64
+    import random
+    Wm, Hm = 512, 96
     im = Image.new('P', (Wm, Hm), 0)
     px = im.load()
-    tau = 2 * math.pi
-    for x in range(Wm):
-        t = x / Wm
-        far = 30 + 12 * math.sin(tau * t * 2 + 0.6) + 7 * math.sin(tau * t * 5 + 1.3) + 3 * math.sin(tau * t * 11)
-        near = 46 + 5 * math.sin(tau * t * 3 + 2.0) + 3 * math.sin(tau * t * 7 + 0.4)
-        far_top = int(Hm - far)
-        near_top = int(Hm - (Hm - near))
-        for y in range(Hm):
-            if y >= near_top:
-                px[x, y] = 4 if (x + y) % 7 else 5
-            elif y >= far_top:
-                c = 1
-                if y < far_top + 3 and far > 38:
-                    c = 8
-                elif (x // 3 + y // 5) % 4 == 0:
-                    c = 2
-                elif y < far_top + 6:
-                    c = 3
+    r = random.Random(7)
+    hill = _noise1d(Wm, 5, 23)
+    trees = _noise1d(Wm, 7, 37)
+
+    def ridge_range(peaks, lit, shade, snow_min):
+        # height field = max of jagged triangles; light comes from the left
+        top = [Hm] * Wm
+        owner = [None] * Wm
+        for pk in peaks:
+            pxc, ph, sl = pk
+            for dx in range(-90, 91):
+                x = (pxc + dx) % Wm
+                jag = ((x * 37) % 7) * 0.25
+                y = int(ph + abs(dx) * sl + jag)
+                if y < top[x]:
+                    top[x] = y
+                    owner[x] = pk
+        for x in range(Wm):
+            if top[x] >= Hm:
+                continue
+            pxc, ph, sl = owner[x]
+            dx = (x - pxc + Wm // 2) % Wm - Wm // 2
+            for y in range(top[x], Hm):
+                d = y - top[x]
+                # ridge line drifts right going down, with gullies
+                ridge = (y - ph) * 0.35 + ((y * 13 + pxc) % 9) - 4
+                c = lit if dx < ridge else shade
+                if (y - ph) < snow_min and (y - ph) < (8 + ((x * 5) % 4)) and d < 10:
+                    c = SNOW if dx < ridge else SNOW_S
                 px[x, y] = c
-    # small city skyline on the near hills, with windows that light up at night
-    rnd = 1234
-    x = 300
-    while x < 420:
-        rnd = (rnd * 1103515245 + 12345) & 0x7fffffff
-        bw = 6 + rnd % 8
-        bh = 8 + (rnd >> 8) % 16
-        base = 50
-        for xx in range(x, min(x + bw, 420)):
-            for yy in range(base - bh, base + 4):
-                if 0 <= yy < Hm:
-                    px[xx, yy] = 6
-        for yy in range(base - bh + 2, base, 3):
-            for xx in range(x + 1, min(x + bw, 420) - 1, 2):
-                rnd = (rnd * 1103515245 + 12345) & 0x7fffffff
-                if rnd % 3:
-                    px[xx, yy] = 7
-        x += bw + 1
+
+    rc = random.Random(3)
+    # clouds: a few flat-bottomed cumulus banks in rows 0-31
+    for cx, cy, w in ((40, 36, 70), (150, 26, 44), (232, 40, 90), (360, 30, 60), (452, 42, 50)):
+        for k in range(int(w / 9)):
+            bx = cx + k * 9 + rc.randint(-3, 3)
+            br = rc.randint(5, 9)
+            by = cy - rc.randint(0, 5)
+            for yy in range(by - br, cy + 1):
+                for xx in range(bx - br, bx + br + 1):
+                    if (xx - bx) ** 2 + (yy - by) ** 2 <= br * br and 0 <= yy < 60:
+                        X = xx % Wm
+                        top = (xx - bx) ** 2 + (yy - by + 2) ** 2 <= (br - 2) ** 2 and yy < by - 1
+                        c = CL_W if top else CL_M
+                        if yy >= cy - 1:
+                            c = CL_S
+                        if px[X, yy] == 0 or c == CL_W or px[X, yy] == CL_S:
+                            px[X, yy] = c
+    far = [(r.randint(0, Wm - 1), r.randint(34, 46), r.uniform(0.45, 0.8)) for _ in range(9)]
+    ridge_range(far, FAR_L, FAR_M, 14)
+    mid = [(r.randint(0, Wm - 1), r.randint(50, 60), r.uniform(0.35, 0.6)) for _ in range(11)]
+    ridge_range(mid, FAR_M, FAR_D, 0)
+    for x in range(Wm):
+        ht = int(32 + 50 - 6 * (hill[x] + 1))              # near hills
+        for y in range(ht, Hm):
+            px[x, y] = HILL_L if y < ht + 2 else HILL_D
+        tt = int(32 + 58 - 3 * (trees[x] + 1) - (2 if x % 5 == 0 else 0))
+        for y in range(tt, Hm):                            # tree line at the road's edge
+            px[x, y] = TREE if (y < tt + 2 and x % 3) else TREE_D
+    # city skyline on the hills, windows glow at night
+    r = random.Random(5)
+    x = 290
+    while x < 430:
+        bw = r.randint(6, 13)
+        bh = r.randint(10, 26)
+        base = 32 + 58
+        for xx in range(x, min(x + bw, 430)):
+            for yy in range(base - bh, base + 2):
+                px[xx, yy] = CITY if xx < x + bw - 2 else CITY_D
+        for yy in range(base - bh + 2, base - 1, 3):
+            for xx in range(x + 1, min(x + bw, 430) - 2, 2):
+                if r.random() < 0.6:
+                    px[xx, yy] = WIN
+        if r.random() < 0.3:                               # antenna
+            for yy in range(base - bh - 4, base - bh):
+                px[x + bw // 2, yy] = CITY_D
+        x += bw + r.randint(0, 2)
     return im
 
 
@@ -452,6 +523,14 @@ def font():
 def main():
     # Cars are pre-rendered by tools/render_cars.py (SDF raymarcher); this script
     # only makes the remaining 2D placeholders.
+    import sys
+    if '--env' in sys.argv:                    # environment only: posts + horizon
+        for i, h in enumerate((5, 8, 11, 15)):
+            save_indexed(post(h, 16), MISC_PAL, f'{ROOT}/sprites/post_s{i}.png')
+        for i, h in enumerate((22, 31)):
+            save_indexed(post(h, 32), MISC_PAL, f'{ROOT}/sprites/post_l{i}.png')
+        save_indexed(mountains(), MTN_PAL, f'{ROOT}/bg/mountains.png')
+        return
     save_indexed(sun(), MISC_PAL, f'{ROOT}/sprites/sun.png')
     save_indexed(moon(), MISC_PAL, f'{ROOT}/sprites/moon.png')
     for i, h in enumerate((5, 8, 11, 15)):
@@ -467,7 +546,6 @@ def main():
         save_indexed(nitro(k), MISC_PAL, f'{ROOT}/sprites/nitro_{k}.png')
         save_indexed(smoke(k), MISC_PAL, f'{ROOT}/sprites/smoke_{k}.png')
     save_indexed(mountains(), MTN_PAL, f'{ROOT}/bg/mountains.png')
-    save_indexed(font(), BG3_PAL, f'{ROOT}/bg/font.png')
     print('placeholder art written to', os.path.abspath(ROOT))
 
 

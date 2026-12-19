@@ -321,19 +321,77 @@ StMatchEnd:
         clc
         adc     #MSG_P1_WINS
         jsr     SetText11
-        lda     #MSG_BLANK
-        jsr     SetText13
         stz     input_on
         jsr     PlayersUpdate
         inc     game_timer
         lda     game_timer
-        cmp     #200
-        bcc     :+
-        jsr     ResetPlayers
-        stz     p_wins
-        stz     p_wins+2
-        stz     game_timer
-:       rts
+        cmp     #60                     ; a beat of victory first
+        bcc     @out
+        ldx     winner
+        lda     p_bot,x
+        bne     @bot
+        lda     #MSG_PRESS_ANY_BUTTON   ; a person won: they move things on
+        jsr     SetText13
+        ldx     winner
+        lda     joy_trig,x
+        and     #JOY_B | JOY_Y | JOY_START | JOY_A | JOY_X | JOY_L | JOY_R | JOY_SELECT
+        bne     @go
+        lda     game_timer
+        cmp     #60*30                  ; nobody there after 30 s: carry on anyway
+        bcs     @go
+        rts
+@bot:   lda     game_timer              ; a CPU won: a couple of seconds, then on
+        cmp     #160
+        bcc     @out
+@go:    lda     #SC_SELECT              ; back to car select, like the arcade
+        sta     scene_req
+@out:   rts
+
+; Damage level per car from its health (0 clean, 1 dented, 2 wrecked). A change
+; swaps that car's palette set and reloads CGRAM at the next vblank.
+UpdateDamage:
+        RW_assume a16i16
+        ldx     #0
+@l:     ldy     #0
+        lda     p_hp,x
+        cmp     #DMG1_HP
+        bcs     :+
+        ldy     #1
+        cmp     #DMG2_HP
+        bcs     :+
+        ldy     #2
+:       tya
+        cmp     p_dmg,x
+        beq     @n
+        sta     p_dmg,x
+        jsr     CarPalSrc
+        lda     #1
+        sta     cgram_dirty
+@n:     inx
+        inx
+        cpx     #4
+        bne     @l
+        rts
+
+; p_palsrc / p_palbank for player x from car, alt paint and damage. a16i16.
+CarPalSrc:
+        RW_assume a16i16
+        lda     p_dmg,x
+        asl
+        tay
+        lda     p_car,x                 ; (car*2 + alt) * 2048
+        asl
+        ora     p_alt,x
+        xba
+        asl
+        asl
+        asl
+        clc
+        adc     CarKfAddr,y
+        sta     p_palsrc,x
+        lda     CarKfBank,y
+        sta     p_palbank,x
+        rts
 
 ;-------------------------------------------------------------------------------
 PlayersUpdate:
@@ -343,6 +401,7 @@ PlayersUpdate:
         ldx     #2
         jsr     PlayerUpdate
         jsr     UpdateProjectiles
+        jsr     UpdateDamage
         jmp     ResolvePush
 
 ; x = player index (0/2). a16i16 in and out.

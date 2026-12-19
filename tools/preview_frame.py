@@ -97,6 +97,8 @@ def main():
     ap.add_argument('--p2', type=int, default=0, help='P2 car frame')
     ap.add_argument('--car1', type=int, default=0, help='P1 car 0..5')
     ap.add_argument('--car2', type=int, default=1, help='P2 car 0..5')
+    ap.add_argument('--dmg1', type=int, default=0, help='P1 damage level 0..2')
+    ap.add_argument('--dmg2', type=int, default=0, help='P2 damage level 0..2')
     ap.add_argument('--text', default='ROUND 1')
     ap.add_argument('--p1lift', type=int, default=0)
     ap.add_argument('--p2lift', type=int, default=0)
@@ -113,8 +115,8 @@ def main():
 
     cg = rd('cgram_keys.bin')[a.kf * 512:(a.kf + 1) * 512]
     pal = [color(cg[i * 2] | (cg[i * 2 + 1] << 8)) for i in range(256)]
-    carkf = rd('car_kf.bin')
     for pl, car in enumerate((a.car1, a.car2)):
+        carkf = rd(f'car_kf{(a.dmg1, a.dmg2)[pl]}.bin')
         alt = 1 if (pl == 1 and a.car1 == a.car2) else 0
         o = ((car * 2 + alt) * 64 + a.kf) * 32
         for i in range(1, 16):
@@ -193,10 +195,9 @@ def main():
                     img[y, x] = pal[bp * 16 + c]
         else:
             for x in range(W):
-                if 0 <= y - 33 < 256:
-                    c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, (y - 33) % 256, 4)
-                    if c:
-                        img[y, x] = pal[bp * 16 + c]
+                c, bp, _ = bg_pixel(mtn_t, mtn_m, 64, x % 512, (y - 32) % 256, 4)
+                if c:
+                    img[y, x] = pal[bp * 16 + c]
 
     def put_sprite(tile_img, sx, sy, palno, hflip=False):
         h, w = tile_img.shape
@@ -259,6 +260,12 @@ def main():
             put_sprite(mid, cx - 16, k['CAR_GROUND'] - 28, 2)
             put_sprite(end, cx + 16, k['CAR_GROUND'] - 28, 2, hflip=True)
         put_sprite(car, cx - 48, top, pl, hflip=flip)
+        dmg = (a.dmg1, a.dmg2)[pl]
+        if dmg:   # smoke off the deck, as DrawDamage (puff pal 4 = dark when wrecked)
+            sm = obj_block(tabs['SmokeTiles'][1], 16)
+            spal = [pal[i] for i in range(256)]
+            for ph, dxo in ((10, 40), (26, 28)) if dmg == 2 else ((10, 40),):
+                put_sprite(sm, cx - 48 + dxo + ph // 8, top + 36 - ph // 2, 4 if dmg == 2 else 2)
         if f'p{pl + 1}' in a.flames:
             for fx in (FX1[cars[pl]], FX2[cars[pl]]):
                 x = (80 - fx) if flip else fx
