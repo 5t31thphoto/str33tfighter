@@ -17,6 +17,9 @@
 zp_h:           .res 2          ; road table pointers (dp indirect)
 zp_v:           .res 2
 zp_w:           .res 2          ; headlight window table pointer
+zp_t:           .res 2          ; TM split table being built
+zp_hx:          .res 3          ; this frame's hill rows (long pointers)
+zp_hd:          .res 3
 zp_s:           .res 2          ; special-move list pointer
 tmp0:           .res 2
 tmp1:           .res 2
@@ -31,7 +34,6 @@ vofs_buf0:      .res ROAD_BUF_SIZE
 vofs_buf1:      .res ROAD_BUF_SIZE
 win_buf0:       .res WIN_BUF_SIZE   ; headlight color-window HDMA tables
 win_buf1:       .res WIN_BUF_SIZE
-road_off:       .res ROAD_LINES*2   ; road centre offset per road line (signed px)
 hud_row1:       .res 64             ; BG3 map rows mirrored in RAM
 hud_row2:       .res 64
 txt_row10:      .res 64          ; upper half of big lettering (row above txt_row11)
@@ -48,6 +50,16 @@ light_ptr:      .res 2
 light_level:    .res 2
 beam_off:       .res 4          ; per car: lateral offset from screen centre
 beam_dis:       .res 4          ; per car: nonzero = no beam (airborne / KO)
+hill:           .res 2          ; signed: + crest ahead (horizon lower), - climb
+hill_target:    .res 2
+hill_timer:     .res 2
+hill_idx:       .res 2
+road_end:       .res 2          ; RoadBuild: offset past the last line
+tm_buf0:        .res 6          ; TM split tables (the split follows the hill)
+tm_buf1:        .res 6
+tm_pub:         .res 2
+bi:             .res 2          ; BuildBeams scratch
+bwy:            .res 2
 bcx:            .res 2          ; BuildBeams scratch
 bcc_:           .res 2
 bhw:            .res 2
@@ -431,7 +443,7 @@ EnterFight:
         jsr     FlipRoadBuffers
 
         ; ---- HDMA: ch0 TM split at the horizon, ch1/2 road scroll, ch3 sky
-        HDMA_set_absolute 0, 0, TM,      TmTable
+        HDMA_set_absolute 0, 0, TM,      tm_buf0
         HDMA_set_absolute 1, 2, BG1HOFS, hofs_buf0
         HDMA_set_absolute 2, 2, BG1VOFS, vofs_buf0
         HDMA_set_absolute 3, 3, CGADD,   SkyTables
@@ -952,7 +964,12 @@ VBL:
         xba
         sta     BG2HOFS
 
-        ldx     hofs_pub
+        ldx     scene                   ; fight: TM split table (title uses ch0 too)
+        cpx     #SC_FIGHT
+        bne     :+
+        ldx     tm_pub
+        stx     A1T0L
+:       ldx     hofs_pub
         stx     A1T1L
         ldx     vofs_pub
         stx     A1T2L
@@ -997,18 +1014,31 @@ VBL:
         sta     CGADSUB
         lda     #%00111111
         sta     HDMAEN
-@shake: lda     quake_t
-        beq     @still
+@shake: lda     #32                     ; cloud/mountain split follows the hill
+        clc
+        adc     hill
+        sta     VTIMEL
+        RW a16                          ; horizon scenery sits on the hill's horizon
+        lda     #$FFFF & -33
+        sec
+        sbc     hill
+        ldx     quake_t                 ; shake: +-2 lines
+        beq     @vofs
+        pha
         lda     frame_count
         and     #2
         beq     :+
-        lda     #<(-33 - 2)
+        pla
+        sec
+        sbc     #2
         bra     @vofs
-:       lda     #<(-33 + 2)
-        bra     @vofs
-@still: lda     #<(-33)
-@vofs:  sta     BG2VOFS
-        lda     #>(-33) & 3
+:       pla
+        clc
+        adc     #2
+@vofs:  RW a8
+        sta     BG2VOFS
+        xba
+        and     #3
         sta     BG2VOFS
         ldx     #0                      ; brake lamps glow on braking cars
         jsr     @brake

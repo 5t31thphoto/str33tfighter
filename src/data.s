@@ -14,6 +14,9 @@ RoadBufAddr:
         .word   .loword(hofs_buf0), .loword(hofs_buf1)
         .word   .loword(vofs_buf0), .loword(vofs_buf1)
 
+TmBufAddr:
+        .word   .loword(tm_buf0), .loword(tm_buf1)
+
 WinBufAddr:
         .word   .loword(win_buf0), .loword(win_buf1)
 

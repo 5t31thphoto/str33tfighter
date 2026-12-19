@@ -16,6 +16,11 @@ WorldInit:
         stz     curve_idx
         lda     CurveLength
         sta     curve_timer
+        stz     hill
+        stz     hill_target
+        stz     hill_idx
+        lda     HillLength
+        sta     hill_timer
         stz     bg2_fp
         stz     bg2_scroll
         ldx     #0
@@ -116,8 +121,40 @@ WorldUpdate:
         bra     @scroll
 :       dec     curve
 
-        ; ---- horizon scenery scrolls against the curve
 @scroll:
+        ; ---- hill script: same scheme, eases one line every 4 frames
+        dec     hill_timer
+        bne     @hease
+        lda     hill_idx
+        inc     a
+        cmp     #HILL_COUNT
+        bcc     :+
+        lda     #0
+:       sta     hill_idx
+        tax
+        lda     HillTarget,x            ; signed byte -> word
+        and     #$00FF
+        cmp     #$0080
+        bcc     :+
+        ora     #$FF00
+:       sta     hill_target
+        txa
+        asl
+        tax
+        lda     HillLength,x
+        sta     hill_timer
+@hease: lda     frame_count
+        and     #3
+        bne     @hdone
+        lda     hill
+        cmp     hill_target
+        beq     @hdone
+        bmi     :+                      ; (small signed values)
+        dec     hill
+        bra     @hdone
+:       inc     hill
+@hdone:
+        ; ---- horizon scenery scrolls against the curve
         lda     bg2_fp
         clc
         adc     curve
@@ -159,10 +196,13 @@ WorldUpdate:
         rts
 
 ;-------------------------------------------------------------------------------
-; Build the per-scanline road tables for the 128 lines below the horizon.
-;   hofs(s) = 128 - (curve * K[s]) >> 8       (curve bends the far road)
-;   vofs(s) selects copy A or copy B of the road image (light/dark band),
-;           band = ((Z[s] + camz) & BAND_MASK) != 0
+; Build the per-scanline road tables from the hill's horizon (96 + hill) down.
+; Each screen line shows road line s (HillX), so:
+;   hofs = 128 - (curve * K[s]) >> 8        (curve bends the far road)
+;   vofs = s - y (HillD), + 128 for copy B (light/dark band of the road image),
+;          band = ((Z[s] + camz) & BandMask[s]) != 0
+; and the TM split (BG1 on) moves to the same line. Same work per line as a
+; flat road: the hill only changes which s each line reads.
 ; Multiply uses the PPU's signed 16x8 multiplier (M7A * M7B -> MPY).
 RoadBuild:
         RW_assume a8i16
@@ -174,10 +214,84 @@ RoadBuild:
         lda     RoadBufAddr+4,x
         sta     zp_v
         sta     vofs_pub
+        lda     TmBufAddr,x
+        sta     zp_t
+        sta     tm_pub
 
-        ldx     #0                      ; s*2
+        lda     hill                    ; this hill's rows: k = hill + 16,
+        clc                             ; k * 296 = k * 256 + k * 40
+        adc     #HILL_MAX
+        asl
+        asl
+        asl
+        sta     road_end                ; (scratch) 8k
+        asl
+        asl                             ; 32k
+        clc
+        adc     road_end
+        sta     road_end                ; 40k
+        lda     hill
+        clc
+        adc     #HILL_MAX
+        xba
+        and     #$FF00                  ; 256k
+        clc
+        adc     road_end                ; 296k
+        clc
+        adc     #.loword(HillTabs)
+        sta     zp_hx
+        clc
+        adc     #(HILL_MAX * 2 + 1) * HILL_ROW
+        sta     zp_hd
+        RW a8
+        lda     #^HillTabs
+        sta     zp_hx+2
+        sta     zp_hd+2
+
+        ; headers: sky lines, 64 road lines, the rest (64 - hill), end
+        lda     #HORIZON
+        clc
+        adc     hill
+        ldy     #0
+        sta     (zp_h),y
+        sta     (zp_v),y
+        sta     (zp_t),y                ; TM: sky lines without BG1 ...
+        lda     #$16
+        iny
+        sta     (zp_t),y
+        lda     #1                      ; ... then BG1 on
+        iny
+        sta     (zp_t),y
+        lda     #$17
+        iny
+        sta     (zp_t),y
+        lda     #0
+        iny
+        sta     (zp_t),y
+        lda     #$80 | 64
+        sec
+        sbc     hill
+        ldy     #132
+        sta     (zp_h),y
+        sta     (zp_v),y
+        RW a16
+        lda     #ROAD_LINES * 2 + 5     ; end = 5 + 2 * (128 - hill)
+        sec
+        sbc     hill
+        sec
+        sbc     hill
+        sta     road_end
+        tay
+        RW a8
+        lda     #0
+        sta     (zp_h),y
+        sta     (zp_v),y
+        RW a16
+
         ldy     #4                      ; offset into table data
-@line:  RW a8
+@line:  lda     [zp_hx],y               ; s * 2 for this line
+        tax
+        RW a8
         lda     KTab,x
         sta     M7A
         lda     KTab+1,x
@@ -186,7 +300,6 @@ RoadBuild:
         sta     M7B
         RW a16
         lda     MPYM                    ; (curve * K) >> 8, signed
-        sta     road_off,x
         eor     #$FFFF
         sec
         adc     #128                    ; 128 - off
@@ -198,21 +311,34 @@ RoadBuild:
         adc     camz
         and     BandMask,x              ; longer bands in the distance (no aliasing)
         beq     :+
-        lda     #32                     ; copy B starts at map row 128
-        bra     :++
-:       lda     #($400 - HORIZON)       ; copy A: line 96 shows row 0
-:       sta     (zp_v),y
+        lda     #128                    ; copy B: 128 rows further down the map
+:       clc
+        adc     [zp_hd],y
+        and     #$03FF
+        sta     (zp_v),y
 
         iny
         iny
-        inx
-        inx
-        cpx     #128                    ; skip second repeat header
+        cpy     #132                    ; skip the second repeat header
         bne     :+
         iny
-:       cpx     #ROAD_LINES*2
-        bne     @line
+:       cpy     road_end
+        bcc     @line
         RW a8
+        rts
+
+; Road centre offset of road line s (x = s*2): (curve * K[s]) >> 8. a16i16.
+RoadOffS:
+        RW_assume a16i16
+        RW a8
+        lda     KTab,x
+        sta     M7A
+        lda     KTab+1,x
+        sta     M7A
+        lda     curve
+        sta     M7B
+        RW a16
+        lda     MPYM
         rts
 
 ;-------------------------------------------------------------------------------
@@ -296,27 +422,53 @@ BuildBeams:
         cpx     #4
         bne     @car
 
-        ldx     #BEAM_S0*2
+        ; screen lines 96+BEAM_S0 .. 96+BEAM_S1; each shows road line s from
+        ; this frame's hill rows (or sky, above a crest's horizon)
+        lda     #BEAM_S0*2
+        sta     bi
         ldy     #6 + BEAM_S0*4
 BeamLine:
-        lda     road_off,x
+        sty     bwy
+        lda     bi
+        lsr
+        sec
+        sbc     hill                    ; j = line - (96 + hill)
+        bpl     :+
+        jmp     BeamSky
+:       asl                             ; offset of line j in the road tables
+        clc
+        adc     #4
+        cmp     #132
+        bcc     :+
+        inc     a
+:       tay
+        lda     [zp_hx],y               ; s * 2
+        tax
+        jsr     RoadOffS
         clc
         adc     #128
         sta     bcx
         lda     BeamHW,x
         sta     bhw
+        ldy     bwy
         BEAM_SIDE beam_off, beam_dis
         iny
         iny
         BEAM_SIDE beam_off+2, beam_dis+2
+        bra     BeamNext
+BeamSky: ldy    bwy
+        lda     #$00FF
+        sta     (zp_w),y
         iny
         iny
-        inx
-        inx
-        cpx     #128                    ; skip the second repeat header
-        bne     :+
+        sta     (zp_w),y
+BeamNext: iny
         iny
-:       cpx     #(BEAM_S1+1)*2
+        lda     bi
+        inc     a
+        inc     a
+        sta     bi
+        cmp     #(BEAM_S1+1)*2
         beq     :+
         jmp     BeamLine
 :       RW a8

@@ -622,6 +622,47 @@ table('CurveTarget', '.byte', [c & 0xff for c, _ in CURVES])
 table('CurveLength', '.word', [n for _, n in CURVES])
 const('CURVE_COUNT', len(CURVES))
 
+# Hill script: (target hill -12..12, frames). hill > 0 = a crest ahead (the road
+# drops away, horizon lower), hill < 0 = climbing (road rises, horizon higher).
+HILLS = [(0, 260), (-10, 210), (-5, 150), (8, 170), (12, 110), (0, 230), (-12, 190),
+         (4, 130), (10, 160), (0, 280), (-8, 200), (6, 140)]
+table('HillTarget', '.byte', [h & 0xff for h, _ in HILLS])
+table('HillLength', '.word', [n for _, n in HILLS])
+const('HILL_COUNT', len(HILLS))
+
+# Hill geometry. Screen line y (from the shifted horizon H = 96 + h down to 223)
+# shows road line s(y) = (y - 96) - h * t^2, t = (223 - y) / (223 - H): near
+# lines (cars) never move, the far road bends up or down. Tables are laid out
+# like the road HDMA buffers ([count][2][$C0][64 words][$80|n][n words][0]) so
+# RoadBuild reads them with the same offset it writes: HillX = s*2, HillD =
+# BG1VOFS for copy A (s - y). HillY[h][s] = first screen line showing s.
+HILL_MAX = 16
+HILL_ROW = 296
+const('HILL_MAX', HILL_MAX)
+const('HILL_ROW', HILL_ROW)
+hx_all, hd_all, hy_all = bytearray(), bytearray(), bytearray()
+for h in range(-HILL_MAX, HILL_MAX + 1):
+    H = 96 + h
+    L = 224 - H
+    X, D = bytearray(HILL_ROW), bytearray(HILL_ROW)
+    sofy = []
+    for j in range(L):
+        y = H + j
+        t = (223 - y) / (223 - H)
+        sv = min(127, max(0, round((y - 96) - h * t * t)))
+        sofy.append(sv)
+        o = 4 + 2 * j + (1 if j >= 64 else 0)
+        X[o:o + 2] = (sv * 2).to_bytes(2, 'little')
+        D[o:o + 2] = ((sv - y) & 0x3FF).to_bytes(2, 'little')
+    assert all(a <= b for a, b in zip(sofy, sofy[1:])), h
+    assert 5 + 2 * L <= HILL_ROW
+    hx_all += X
+    hd_all += D
+    for sv in range(ROAD_LINES):
+        hy_all.append(next(H + j for j, v in enumerate(sofy) if v >= sv))
+blob('HillTabs', 'hill_tabs.bin', bytes(hx_all + hd_all))
+blob('HillY', 'hill_y.bin', bytes(hy_all))
+
 # =============================================================================
 # Title / select / VS screens (tools/make_screens.py output, committed)
 # =============================================================================

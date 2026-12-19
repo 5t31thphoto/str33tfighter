@@ -23,7 +23,7 @@ VRAMW_OBJ       = VRAM_OBJ >> 1
 
 ; HDMA road table layout (per buffer, 262 bytes):
 ;   [0]=96 [1..2]=dummy  [3]=$C0 [4..131]=64 words  [132]=$C0 [133..260]=64 words  [261]=0
-ROAD_BUF_SIZE   = 262
+ROAD_BUF_SIZE   = 296             ; = HILL_ROW: up to 144 road lines on a climb
 ; HDMA color-window table (headlights), 4 bytes per line (WH0..WH3):
 ;   [0]=96 [1..4]=empty  [5]=$C0 [6..261]=64x4  [262]=$C0 [263..518]=64x4  [519]=0
 WIN_BUF_SIZE    = 520

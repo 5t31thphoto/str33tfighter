@@ -478,12 +478,15 @@ DrawPosts:
         lsr
         lsr                             ; z >> 5
         cmp     #256
-        bcs     @skip
-        tay
+        bcc     :+
+        jmp     @skip
+:       tay
         lda     SofZ,y
         and     #$00FF
         cmp     #ROAD_LINES
-        bcs     @skip
+        bcc     :+
+        jmp     @skip
+:
         sta     tmp0                    ; s
         tay
         lda     PostOfS,y
@@ -498,10 +501,18 @@ DrawPosts:
         lda     PostTile,y
         ora     #(OBJ_PRIO2 | OBJ_PAL_MISC) << 8
         sta     oam_attr
-        ; sprite top = horizon + s - size + 1
-        lda     tmp0
+        ; sprite top = (screen line of s on this hill) - size + 1
+        lda     hill
         clc
-        adc     #HORIZON + 1
+        adc     #HILL_MAX
+        xba
+        lsr                             ; * 128
+        clc
+        adc     tmp0
+        tax
+        lda     f:HillY,x
+        and     #$00FF
+        inc     a
         sec
         sbc     PostSize,y
         sta     oam_y
@@ -518,8 +529,8 @@ DrawPosts:
         clc
         adc     tmp2
         sta     tmp2
-        ; centre x = 128 + road_off(s)
-        lda     road_off,x
+        ; centre x = 128 + road offset of s
+        jsr     RoadOffS
         clc
         adc     #128
         sta     tmp0
@@ -584,6 +595,8 @@ DrawSky:
         beq     :+
         sec
         sbc     #16
+        clc
+        adc     hill                    ; sits on the hill's horizon
         sta     oam_y
         lda     #SUN_X - 16
         sta     oam_x
@@ -596,6 +609,8 @@ DrawSky:
         beq     :+
         sec
         sbc     #16
+        clc
+        adc     hill                    ; sits on the hill's horizon
         sta     oam_y
         lda     #MOON_X - 16
         sta     oam_x
