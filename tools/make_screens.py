@@ -28,7 +28,7 @@ rng = np.random.RandomState(1993)
 VOID, STONE, ICE = (18, 18, 18), (35, 35, 35), (240, 255, 255)
 MANTIS, TEAL, PLUM = (0, 255, 0), (0, 115, 115), (93, 0, 93)
 CAR_ORDER = ['stingray', 'testarossa', 'countach', 'charger', 'delorean', 'porsche930']
-FONT = '/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf'
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf')
 
 
 def lerp(a, b, t):

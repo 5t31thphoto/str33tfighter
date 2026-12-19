@@ -22,7 +22,7 @@ Y0 = 94                # vanishing line (horizon line 96 is s = 0 -> s + 2 = 2)
 WALL_X = 1.45          # walls, in road half-widths
 CEIL = 1.7             # ceiling, in camera heights
 LAMP_P = 700           # lamp spacing (z)
-FONT = '/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf'
+FONT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf')
 
 
 def base(kf=10, cars=True, **kw):

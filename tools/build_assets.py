@@ -166,7 +166,7 @@ for k in range(4):
 from PIL import ImageFont, ImageDraw
 BIG_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!.'
 BIG_BASE = len(bg3)
-_bf = ImageFont.truetype('/usr/share/fonts/truetype/google-fonts/ofl/archivoblack/ArchivoBlack-Regular.ttf', 52)
+_bf = ImageFont.truetype(os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'fonts', 'ArchivoBlack-Regular.ttf'), 52)
 for ch in BIG_CHARS:
     im = Image.new('L', (96, 80), 0)                      # 4x, then area-downsample
     ImageDraw.Draw(im).text((16, 4), ch, font=_bf, fill=255)
