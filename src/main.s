@@ -88,6 +88,7 @@ bg2_scroll:     .res 2
 cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
 mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
 mtn_vofs:       .res 2          ; ... and its vertical scroll (hill, sink, shake)
+stuck_t:        .res 4          ; per player: frames lost off screen mid-round
 zone:           .res 2          ; current zone (horizon art + verge colours)
 zone_t:         .res 2          ; frames until the next zone change
 zone_phase:     .res 2          ; 0 cruising, 1 sinking, 2 streaming, 3 rising

@@ -113,8 +113,8 @@ PS_CINE         = 20                    ; driven by a wreck script
 ; Fighter tuning (x is 12.4 fixed point)
 MAX_HP          = 96
 WALK_SPEED      = 24
-X_MIN           = 56 << 4
-X_MAX           = 200 << 4
+X_MIN           = 20 << 4                ; cars can drive out onto the verges
+X_MAX           = 236 << 4
 MIN_SEP         = 84 << 4
 P1_START_X      = 84 << 4
 P2_START_X      = 172 << 4

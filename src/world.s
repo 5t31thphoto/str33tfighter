@@ -99,6 +99,7 @@ WorldUpdate:
 @same_kf:
 
         jsr     PartUpdate              ; sparks, dust, debris fly every frame
+        jsr     Unstick
         lda     quake_t                 ; shake runs down every frame, whatever set it
         beq     :+
         dec     quake_t
@@ -262,10 +263,49 @@ WorldUpdate:
         rts
 
 ;-------------------------------------------------------------------------------
+; Safety net: mid-round, a car that has been gone, script-driven or far above
+; the screen for 2 s is put back on the road, upright and fighting.
+Unstick:
+        RW_assume a16i16
+        ldx     #0
+@pl:    lda     game_state
+        cmp     #GS_FIGHT
+        bne     @ok
+        lda     p_gone,x
+        bne     @bad
+        lda     p_state,x
+        cmp     #PS_CINE
+        beq     @bad
+        lda     p_lift,x
+        cmp     #160
+        bcc     @ok
+@bad:   inc     stuck_t,x
+        lda     stuck_t,x
+        cmp     #120
+        bcc     @nx
+        stz     p_gone,x
+        stz     p_hide,x
+        stz     p_lift,x
+        stz     p_vx,x
+        stz     p_yoff,x
+        lda     #PS_IDLE
+        sta     p_state,x
+        lda     #FR_IDLE
+        sta     p_frame,x
+        lda     #DOOR_NONE
+        sta     p_door,x
+@ok:    stz     stuck_t,x
+@nx:    inx
+        inx
+        cpx     #4
+        bne     @pl
+        rts
+
+;-------------------------------------------------------------------------------
 ; Slot x's prop is level with the cars: a car shoved onto that verge (pinned at
 ; the edge of the arena) plows through it. Lamps stand on both sides.
 SMASH_Z         = 32768 / 106           ; road line s = 104, the tyres' line
-SMASH_EDGE      = 40 << 4               ; hugging that side of the road
+SMASH_EDGE      = 28 << 4               ; out on that verge, level with the prop
 
 CheckSmash:
         RW_assume a16i16
