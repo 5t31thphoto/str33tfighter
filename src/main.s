@@ -88,7 +88,7 @@ bg2_scroll:     .res 2
 cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
 mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
 post_z:         .res POST_COUNT*2
-obj_kind:       .res POST_COUNT*2   ; bits 0-1 type (0 lamps, 1 billboard, 2 sign), bit 2 right side, bits 4-5 ad
+obj_kind:       .res POST_COUNT*2   ; bits 0-1 type (0 lamps, 1 billboard, 2 sign), bit 2 right side, bits 4-5 ad, bit 15 smashed
 obj_seq:        .res 2          ; position in RoadsidePattern
 obj_near:       .res 2          ; slot*2 of the nearest object (ring order)
 bb_ad:          .res 2          ; next billboard's ad (0-2)

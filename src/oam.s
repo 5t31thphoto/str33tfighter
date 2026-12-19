@@ -511,6 +511,7 @@ DrawRoadside:
         sta     rs_cx
         ldx     rs_i
         lda     obj_kind,x
+        bmi     @next                   ; smashed
         sta     rs_kind
         and     #3
         asl

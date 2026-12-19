@@ -19,6 +19,7 @@ PT_SMOKE        = 2
 PT_SPARK        = 3
 PT_DEBRIS       = 4
 PT_DUST         = 5
+PT_SHARD        = 6                     ; a roadside prop piece (pt_who = tile), tumbling
 CHARGE_DIST     = 92                    ; OP_CHARGE stops this close (px)
 
 ; script ops (word ids)
@@ -794,6 +795,127 @@ Debris:
         bne     :-
 @done:  rts
 
+; A car clipped a roadside prop on its side of the road: it shatters. x = player,
+; a = prop type (0 lamp, 1 billboard, 2 sign), tmp1 = side (-1 left, +1 right).
+; Pieces of the prop itself (poles, lamp head, sign / board panels) cartwheel
+; inward over the car with a shower of glass, a crunch and a jolt.
+PropSmash:
+        RW_assume a16i16
+        phy
+        asl
+        tay
+        lda     SmashTiles,y            ; this prop's pieces
+        sta     f_tmp
+        lda     SmashCount,y
+        sta     f_cnt
+        lda     p_x,x                   ; impact point: the car's outer flank
+        lsr
+        lsr
+        lsr
+        lsr
+        bit     tmp1
+        bmi     :+
+        clc
+        adc     #40
+        bra     :++
+:       sec
+        sbc     #40
+:       asl
+        asl
+        asl
+        asl
+        sta     f_cx
+        lda     #(CAR_GROUND - 30) << 4
+        sta     f_cy
+@piece: jsr     PartAlloc
+        bcc     @glass
+        lda     #PT_SHARD
+        sta     pt_type,y
+        lda     f_cnt                   ; cycle through the piece tiles
+        and     #3
+        asl
+        clc
+        adc     f_tmp
+        phx
+        tax
+        lda     a:0,x
+        plx
+        sta     pt_who,y
+        jsr     Rand16                  ; fly inward (away from the verge) and up
+        and     #$3F
+        clc
+        adc     #12
+        bit     tmp1
+        bpl     :+
+        eor     #$FFFF
+        inc     a
+:       eor     #$FFFF                  ; left verge -> +vx, right verge -> -vx
+        inc     a
+        sta     pt_vx,y
+        jsr     Rand16
+        and     #$1F
+        clc
+        adc     #40
+        eor     #$FFFF
+        inc     a
+        sta     pt_vy,y
+        lda     #3
+        sta     pt_g,y
+        lda     #48
+        sta     pt_life,y
+        lda     f_cx
+        sta     pt_x,y
+        jsr     Rand16
+        and     #$FF
+        clc
+        adc     f_cy
+        sta     pt_y,y
+        dec     f_cnt
+        bne     @piece
+@glass: lda     #6                      ; glass / bulb sparkle
+        sta     f_cnt
+:       jsr     PartAlloc
+        bcc     @fx
+        lda     #PT_SPARK
+        sta     pt_type,y
+        jsr     Rand16
+        and     #$7F
+        sec
+        sbc     #64
+        sta     pt_vx,y
+        jsr     Rand16
+        and     #$1F
+        clc
+        adc     #24
+        eor     #$FFFF
+        inc     a
+        sta     pt_vy,y
+        lda     #2
+        sta     pt_g,y
+        lda     #20
+        sta     pt_life,y
+        lda     f_cx
+        sta     pt_x,y
+        lda     f_cy
+        sta     pt_y,y
+        dec     f_cnt
+        bne     :-
+@fx:    lda     #8
+        sta     quake_t
+        lda     #6
+        sta     p_shake,x
+        lda     #SFX_CRASH
+        jsr     PlaySfx
+        ply
+        rts
+
+; pieces per prop type: 4 tiles each (lamp, billboard, sign)
+SmashTiles:     .word   .loword(SmashLamp), .loword(SmashBB), .loword(SmashSign)
+SmashCount:     .word   5, 7, 4
+SmashLamp:      .word   TILE_LAMP_L, TILE_POLE_4, TILE_LAMP_S, TILE_POLE_4
+SmashBB:        .word   TILE_BB_0_1, TILE_BB_2_1, TILE_POLE_4, TILE_BB_1_1
+SmashSign:      .word   TILE_SIGN_16, TILE_POLE_1, TILE_SIGN_8, TILE_POLE_1
+
 ; The full explosion: fireballs, panels, burnt-out paint, fire, flash, shake.
 BigBoom:
         RW_assume a16i16
@@ -1088,7 +1210,22 @@ DrawParticles:
         sbc     #8
         sta     oam_y
         lda     pt_type,x
-        cmp     #PT_FIRE
+        cmp     #PT_SHARD
+        bne     :+
+        lda     pt_who,x                ; prop piece: its own tile, spinning
+        ora     #(OBJ_PRIO3 | OBJ_PAL_RS) << 8
+        sta     oam_attr
+        lda     pt_life,x
+        and     #$0C
+        xba
+        asl
+        asl
+        asl
+        asl
+        eor     oam_attr
+        sta     oam_attr
+        jmp     @add
+:       cmp     #PT_FIRE
         bne     @smoke
         lda     pt_life,x               ; flicker between the two flame frames
         lsr

@@ -196,12 +196,76 @@ WorldUpdate:
         jsr     NewRoadside
         bra     :++
 :       sta     post_z,x
+        cmp     #SMASH_Z                ; just reached the cars' line?
+        bcs     :+
+        adc     #ROAD_SPEED
+        cmp     #SMASH_Z
+        bcc     :+
+        jsr     CheckSmash
 :       inx
         inx
         cpx     #POST_COUNT*2
         bne     @post
 
         RW a8
+        rts
+
+;-------------------------------------------------------------------------------
+; Slot x's prop is level with the cars: a car shoved onto that verge (pinned at
+; the edge of the arena) plows through it. Lamps stand on both sides.
+SMASH_Z         = 32768 / 106           ; road line s = 104, the tyres' line
+SMASH_EDGE      = 22 << 4               ; within 22 px of the arena edge
+
+CheckSmash:
+        RW_assume a16i16
+        phx
+        lda     obj_kind,x
+        bmi     @out                    ; already in pieces
+        sta     tmp2
+        and     #3
+        cmp     #3
+        beq     @out
+        lda     scene
+        cmp     #SC_FIGHT
+        bne     @out
+        ldy     #0                      ; each player
+@pl:    lda     p_gone,y
+        bne     @nx
+        lda     tmp2                    ; billboard / sign: only its own side
+        and     #3
+        beq     @left
+        lda     tmp2
+        and     #4
+        bne     @right
+@left:  lda     p_x,y
+        cmp     #X_MIN + SMASH_EDGE
+        bcs     @rt
+        lda     #$FFFF
+        bra     @hit
+@rt:    lda     tmp2
+        and     #3
+        bne     @nx                     ; one-sided prop on the left: done
+@right: lda     p_x,y
+        cmp     #X_MAX - SMASH_EDGE
+        bcc     @nx
+        lda     #1
+@hit:   sta     tmp1
+        plx
+        phx
+        lda     obj_kind,x
+        ora     #$8000                  ; in pieces until it recycles
+        sta     obj_kind,x
+        phy
+        tyx
+        lda     tmp2
+        and     #3
+        jsr     PropSmash
+        ply
+@nx:    iny
+        iny
+        cpy     #4
+        bne     @pl
+@out:   plx
         rts
 
 ;-------------------------------------------------------------------------------
