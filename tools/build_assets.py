@@ -185,7 +185,8 @@ def text_row(msg):
 
 
 MESSAGES = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3',
-            'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.']
+            'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + \
+           [f'{n} HIT COMBO' for n in range(2, 10)]
 inc.append('.segment "RODATA"')
 for i, m in enumerate(MESSAGES):
     name = 'MSG_' + (m.replace(' ', '_').replace('!', '').replace('.', '') or 'BLANK')
@@ -220,7 +221,8 @@ def tile_no(trow, tcol):
 misc_imgs = {}
 misc_pal = None
 for name in ('sun', 'moon', 'shadow_end', 'shadow_mid', 'post_l0', 'post_l1',
-             'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3'):
+             'post_s0', 'post_s1', 'post_s2', 'post_s3', 'spark_0', 'spark_1', 'spark_2', 'spark_3',
+             'fireball_0', 'fireball_1', 'fireball_2', 'fireball_3', 'nitro_0', 'nitro_1'):
     misc_imgs[name], pal = load_indexed(f'{ASSETS}/sprites/{name}.png')
     misc_pal = misc_pal or pal
 
@@ -228,7 +230,9 @@ SLOTS = {'sun': (0, 12), 'moon': (4, 12), 'p1door0': (8, 12), 'p1door1': (12, 12
          'shadow_end': (12, 0), 'shadow_mid': (12, 4), 'post_l0': (12, 8),
          'p2door0': (16, 12), 'p2door1': (20, 12), 'post_l1': (24, 12),
          'post_s0': (28, 12), 'post_s1': (28, 14), 'post_s2': (30, 12), 'post_s3': (30, 14),
-         'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2)}
+         'spark_0': (28, 0), 'spark_1': (28, 2), 'spark_2': (30, 0), 'spark_3': (30, 2),
+         'fireball_0': (28, 4), 'fireball_1': (28, 6), 'fireball_2': (30, 4), 'fireball_3': (30, 6),
+         'nitro_0': (28, 8), 'nitro_1': (28, 10)}
 for name, img in misc_imgs.items():
     place(img, *SLOTS[name])
 
@@ -281,6 +285,8 @@ const('TILE_SHADOW_END', tile_no(*SLOTS['shadow_end']))
 const('TILE_SHADOW_MID', tile_no(*SLOTS['shadow_mid']))
 const('TILE_SPARK', tile_no(*SLOTS['spark_0']))
 table('SparkTiles', '.word', [tile_no(*SLOTS[f'spark_{k}']) for k in range(4)])
+table('FireballTiles', '.word', [tile_no(*SLOTS[f'fireball_{k}']) for k in range(4)])
+table('NitroTiles', '.word', [tile_no(*SLOTS[f'nitro_{k}']) for k in range(2)])
 table('CarFrameRow', '.byte', car_meta['row'])
 table('CarFrameMask', '.word', car_meta['mask'])
 
@@ -397,6 +403,37 @@ for i in range(256):
     e = math.sin(math.pi * km / 28) if 0 <= km <= 28 else -1
     moon_y.append(int(round(96 - e * 62)) if e > -0.05 else 0xFF)
 table('SunY', '.byte', sun_y)
+
+# =============================================================================
+# Headlights: each car throws a cone of light on the road ahead (color window
+# per line via HDMA + additive fixed color, see src/world.s BuildBeams).
+# =============================================================================
+BEAM_S0, BEAM_S1 = 8, 96                 # road lines lit (far .. near)
+const('BEAM_S0', BEAM_S0)
+const('BEAM_S1', BEAM_S1)
+CAR_S = CAR_GROUND - HORIZON            # road line under the cars (104)
+table('BeamScale', '.word', [round(256 * (s + 2) / (CAR_S + 2)) for s in range(ROAD_LINES)])
+table('BeamHW', '.word', [round(58 * (s + 2) / (CAR_S + 2)) + 3 for s in range(ROAD_LINES)])
+# COLDATA per line (HDMA mode 2: R+G write, then B write), 8 intensity levels
+LIGHT_LEVELS = 8
+LIGHT_TABLE_SIZE = 3 + (1 + 128) + (1 + 128) + 1
+light_all = bytearray()
+for lvl in range(LIGHT_LEVELS):
+    t = bytearray([HORIZON, 0xE0, 0xE0, 0xC0])
+    for s in range(ROAD_LINES):
+        if s == 64:
+            t.append(0xC0)
+        f = 0.0
+        if BEAM_S0 <= s <= BEAM_S1:
+            f = min(1.0, (s - BEAM_S0) / 40) ** 0.7
+        i = round(lvl * 1.7 * f)                       # max ~12/31
+        t += bytes((0x60 | min(31, i), 0x80 | min(31, round(i * 0.55))))
+    t.append(0)
+    assert len(t) == LIGHT_TABLE_SIZE
+    light_all += t
+const('LIGHT_TABLE_SIZE', LIGHT_TABLE_SIZE)
+kf_light = [min(LIGHT_LEVELS - 1, round(anchor_at(k)[3] * (LIGHT_LEVELS - 1))) for k in range(KF)]
+table('KfLight', '.byte', kf_light)
 table('MoonY', '.byte', moon_y)
 
 # =============================================================================
@@ -410,6 +447,9 @@ table('SofZ', '.byte', SofZ)
 # Barrel roll lift arc (pixels) over startup+active frames, see src/fighter.s
 ROLL_FRAMES = 27
 table('LiftTab', '.word', [round(36 * math.sin(math.pi * t / ROLL_FRAMES)) for t in range(ROLL_FRAMES + 1)])
+# Jump arc (src/fighter.s JUMP_LEN = 32)
+JUMP_LEN = 32
+table('JumpLift', '.word', [round(46 * math.sin(math.pi * t / JUMP_LEN)) for t in range(JUMP_LEN + 1)])
 
 # Curve script: (target curvature -127..127, frames)
 CURVES = [(0, 180), (60, 240), (90, 120), (0, 160), (-70, 220), (-110, 140), (-30, 120),
@@ -421,6 +461,7 @@ const('CURVE_COUNT', len(CURVES))
 # =============================================================================
 # Bank packing for big blobs (each blob must not cross a 32 KB LoROM bank)
 # =============================================================================
+blob('LightTables', 'light_tables.bin', bytes(light_all))
 for label, name, data in car_frame_blobs:
     blob(label, name, data)
 
@@ -454,6 +495,7 @@ table('CarFrameAddr', '.word', [f'.loword({l})' for l in labels], 8)
 table('CarFrameBank', '.byte', [f'^{l}' for l in labels], 8)
 table('SkyPtr', '.word', [f'.loword(SkyTables + {k * SKY_TABLE_SIZE})' for k in range(KF)], 8)
 table('CgramPtr', '.word', [f'.loword(CgramKeys + {k * 512})' for k in range(KF)], 8)
+table('LightPtr', '.word', [f'.loword(LightTables + {k * LIGHT_TABLE_SIZE})' for k in range(LIGHT_LEVELS)], 8)
 
 with open(os.path.join(OUT, 'gen_const.inc'), 'w') as f:
     f.write('; generated by tools/build_assets.py - do not edit\n')

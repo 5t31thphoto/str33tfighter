@@ -5,6 +5,15 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write      # attach ROM to tagged releases
+  pages: write         # deploy the website
+  id-token: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -39,8 +48,28 @@ jobs:
             str33tfighter.cpu.sym
           if-no-files-found: error
 
+      - name: Build website (screenshots + zipped ROM)
+        run: ./tools/make_site.sh
+
+      - name: Upload website
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
       - name: Attach ROM to release (tags only)
         if: startsWith(github.ref, 'refs/tags/')
         uses: softprops/action-gh-release@v2
         with:
-          files: str33tfighter.sfc
+          files: _site/str33tfighter.zip
+
+  deploy-site:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

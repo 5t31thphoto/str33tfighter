@@ -16,6 +16,8 @@
 .segment "ZEROPAGE"
 zp_h:           .res 2          ; road table pointers (dp indirect)
 zp_v:           .res 2
+zp_w:           .res 2          ; headlight window table pointer
+zp_s:           .res 2          ; special-move list pointer
 tmp0:           .res 2
 tmp1:           .res 2
 tmp2:           .res 2
@@ -27,6 +29,8 @@ hofs_buf0:      .res ROAD_BUF_SIZE
 hofs_buf1:      .res ROAD_BUF_SIZE
 vofs_buf0:      .res ROAD_BUF_SIZE
 vofs_buf1:      .res ROAD_BUF_SIZE
+win_buf0:       .res WIN_BUF_SIZE   ; headlight color-window HDMA tables
+win_buf1:       .res WIN_BUF_SIZE
 road_off:       .res ROAD_LINES*2   ; road centre offset per road line (signed px)
 hud_row1:       .res 64             ; BG3 map rows mirrored in RAM
 hud_row2:       .res 64
@@ -38,6 +42,15 @@ buf_sel:        .res 2          ; 0/2: which road buffer main builds into
 hofs_pub:       .res 2          ; buffers published to HDMA by VBL
 vofs_pub:       .res 2
 sky_ptr:        .res 2
+win_pub:        .res 2
+light_ptr:      .res 2
+light_level:    .res 2
+beam_off:       .res 4          ; per car: lateral offset from screen centre
+beam_dis:       .res 4          ; per car: nonzero = no beam (airborne / KO)
+bcx:            .res 2          ; BuildBeams scratch
+bcc_:           .res 2
+bhw:            .res 2
+bl:             .res 2
 cgram_ptr:      .res 2
 
 upl_kind:       .res 2
@@ -97,6 +110,31 @@ p_frame:        .res 4
 p_door:         .res 4
 p_wins:         .res 4
 p_wins_shown:   .res 4
+p_vflip:        .res 4          ; sprite mirror (usually = facing)
+p_hits:         .res 4          ; hits/attempts landed by the current move
+p_nexthit:      .res 4
+p_flames:       .res 4          ; exhaust flames this frame
+p_combo:        .res 4
+p_d1:           .res 4          ; motion input history (older / newer tap)
+p_d2:           .res 4
+p_t1:           .res 4
+p_t2:           .res 4
+p_air:          .res 4          ; jump frame (0 = grounded)
+p_airmove:      .res 4
+p_airused:      .res 4
+p_atimer:       .res 4
+p_proj_on:      .res 4
+p_proj_x:       .res 4
+p_proj_t:       .res 4
+p_proj_speed:   .res 4
+p_proj_life:    .res 4
+p_proj_dmg:     .res 4
+p_proj_stun:    .res 4
+p_proj_knock:   .res 4
+p_proj_big:     .res 4
+p_proj_lift:    .res 4
+frame_count:    .res 2
+combo_timer:    .res 2
 
 car_left:       .res 2          ; DrawCar scratch
 car_top:        .res 2
@@ -119,6 +157,11 @@ f_knock:        .res 2
 f_stun:         .res 2
 f_dmg:          .res 2
 f_tmp:          .res 2
+f_kind:         .res 2
+f_mode:         .res 2
+f_was:          .res 2
+f_face:         .res 2
+f_reach:        .res 2
 
 spark_x:        .res 2
 spark_y:        .res 2
@@ -169,18 +212,30 @@ Main:
         stz     BG3HOFS
         stz     BG3HOFS
         stz     TS
-        stz     CGADSUB
+        ; headlights: add fixed color to BG1 inside color windows 1|2 only
+        lda     #$10                    ; prevent color math outside the color window
+        sta     CGSWSEL
+        lda     #$01                    ; add, BG1
+        sta     CGADSUB
+        lda     #$A0                    ; color window uses W1 and W2 (OR)
+        sta     WOBJSEL
+        stz     WOBJLOG
+        lda     #$E0                    ; fixed color black until HDMA sets it
+        sta     COLDATA
         lda     #$17
         sta     TM
 
         ; ---- RAM state
         jsr     InitRoadBuffers
+        jsr     InitWinBuffers
         jsr     WorldInit
         jsr     GameInit
 
         RW a16
         lda     #.loword(SkyTables)
         sta     sky_ptr
+        lda     LightPtr
+        sta     light_ptr
         RW a8
         jsr     RoadBuild               ; fill both buffers once so HDMA
         jsr     FlipRoadBuffers         ; never reads garbage
@@ -192,7 +247,9 @@ Main:
         HDMA_set_absolute 1, 2, BG1HOFS, hofs_buf0
         HDMA_set_absolute 2, 2, BG1VOFS, vofs_buf0
         HDMA_set_absolute 3, 3, CGADD,   SkyTables
-        lda     #%00001111
+        HDMA_set_absolute 4, 4, WH0,     win_buf0       ; headlight cones
+        HDMA_set_absolute 5, 2, COLDATA, LightTables    ; headlight falloff
+        lda     #%00111111
         sta     HDMAEN
 
         jsr     BuildOam
@@ -209,6 +266,7 @@ MainLoop:
         jsr     GameUpdate
         jsr     WorldUpdate
         jsr     RoadBuild
+        jsr     BuildBeams
         jsr     ScheduleUpload
         jsr     BuildOam
         jsr     HudUpdate
@@ -266,6 +324,55 @@ FlipRoadBuffers:
         eor     #2
         sta     buf_sel
         RW a8
+        rts
+
+; Headlight window tables: headers + every line "empty" (left 255, right 0).
+InitWinBuffers:
+        RW_assume a8i16
+        RW a16
+        ldx     #0
+@buf:   lda     WinBufAddr,x
+        sta     zp_w
+        ldy     #1                      ; lines 0-95 entry: 2 windows
+        lda     #3
+        jsr     @fill
+        ldy     #6                      ; lines 96-159
+        lda     #261
+        jsr     @fill
+        ldy     #263                    ; lines 160-223
+        lda     #518
+        jsr     @fill
+        RW a8
+        ldy     #0
+        lda     #HORIZON
+        sta     (zp_w),y
+        ldy     #5
+        lda     #$C0
+        sta     (zp_w),y
+        ldy     #262
+        sta     (zp_w),y
+        ldy     #WIN_BUF_SIZE - 1
+        lda     #0
+        sta     (zp_w),y
+        RW a16
+        inx
+        inx
+        cpx     #4
+        bne     @buf
+        lda     #.loword(win_buf0)
+        sta     win_pub
+        RW a8
+        rts
+
+@fill:  RW_assume a16i16               ; y = first byte, a = last pair start
+        sta     tmp0
+:       lda     #$00FF                  ; left = 255, right = 0: empty window
+        sta     (zp_w),y
+        iny
+        iny
+        cpy     tmp0
+        bcc     :-
+        beq     :-
         rts
 
 ;-------------------------------------------------------------------------------
@@ -365,6 +472,10 @@ VBL:
         stx     A1T2L
         ldx     sky_ptr
         stx     A1T3L
+        ldx     win_pub
+        stx     A1T4L
+        ldx     light_ptr
+        stx     A1T5L
 
         RW a16
         lda     upl_kind

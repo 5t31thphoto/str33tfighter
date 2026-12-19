@@ -96,7 +96,16 @@ def main():
     ap.add_argument('--p1', type=int, default=0, help='P1 car frame')
     ap.add_argument('--p2', type=int, default=0, help='P2 car frame')
     ap.add_argument('--text', default='ROUND 1')
+    ap.add_argument('--p1lift', type=int, default=0)
+    ap.add_argument('--p2lift', type=int, default=0)
+    ap.add_argument('--p1x', type=int, default=84)
+    ap.add_argument('--p2x', type=int, default=172)
+    ap.add_argument('--flames', default='', help='p1, p2 or p1p2: nitro flames')
+    ap.add_argument('--proj', type=int, default=0, help='fireball x (0 = none)')
+    ap.add_argument('--projdir', type=int, default=1)
+    ap.add_argument('--combo', default='', help='row 13 text, e.g. "3 HIT COMBO"')
     ap.add_argument('--out', default='preview.png')
+    ap.add_argument('--scale', type=int, default=3, help='integer upscale (1 = native 256x224)')
     a = ap.parse_args()
     tabs, k = gen_tables()
 
@@ -120,7 +129,7 @@ def main():
     bg3[2] = tabs['HudRow2Base']
     msgs = tabs['MsgTable']
     names = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3', 'FIGHT!', 'K.O.',
-             'P1 WINS', 'P2 WINS', 'DOUBLE K.O.']
+             'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + [f'{n} HIT COMBO' for n in range(2, 10)]
     mi = names.index(a.text) if a.text in names else 0
     bg3[11] = msgs[mi * 32:(mi + 1) * 32]
     stars = rd('star_rows.bin') if tabs['KfStars'][a.kf] else bytes(512)
@@ -190,6 +199,25 @@ def main():
                 if c and 0 <= X < W and 0 <= Y < H and (Y < hz or True):
                     img[Y, X] = pal[128 + palno * 16 + c]
 
+    # headlights: additive fixed color inside each car's per-line window (BG1 only)
+    lvl = tabs['KfLight'][a.kf]
+    if lvl:
+        lt = rd('light_tables.bin')[lvl * k['LIGHT_TABLE_SIZE']:]
+        BS, BH = tabs['BeamScale'], tabs['BeamHW']
+        for cx_car, lift in ((a.p1x, a.p1lift), (a.p2x, a.p2lift)):
+            if lift:
+                continue
+            off = cx_car - 128
+            for s in range(k['BEAM_S0'], k['BEAM_S1'] + 1):
+                o = 4 + 2 * s + (1 if s >= 64 else 0)
+                i, ib = lt[o] & 31, lt[o + 1] & 31
+                c = 128 + ((a.curve * KT[s]) >> 8) + ((off * BS[s]) >> 8)
+                l, r = max(0, c - BH[s]), min(255, c + BH[s])
+                y = hz + s
+                for x in range(l, r + 1):
+                    px = img[y, x].astype(int)
+                    img[y, x] = np.minimum(255, px + np.array([i << 3, i << 3, ib << 3]))
+
     # posts at a few depths
     HW = tabs['HWTab']
     for z in (1100, 2100, 3100, 4100):
@@ -205,14 +233,33 @@ def main():
             put_sprite(blk, cx + side * dx - size // 2, hz + s + 1 - size, 2)
 
     # cars (frame data straight from the streamed blobs)
-    for pl, (cx, fr, flip) in enumerate(((84, a.p1, False), (172, a.p2, True))):
+    flame = [obj_block(tabs['NitroTiles'][i], 16) for i in range(2)]
+    FX1, FX2, FY = (25, 20), (55, 60), (78, 77)
+    for pl, (cx, fr, flip, lift) in enumerate(((a.p1x, a.p1, False, a.p1lift), (a.p2x, a.p2, True, a.p2lift))):
         blob = rd(f"car_p{pl + 1}_{fr:02d}.bin")
         t = decode_tiles(blob, 4)
         car = np.zeros((96, 96), np.uint8)
         for i in range(144):
             r, c = divmod(i, 12)
             car[r * 8:r * 8 + 8, c * 8:c * 8 + 8] = t[i]
-        put_sprite(car, cx - 48, k['CAR_GROUND'] - 87, pl, hflip=flip)
+        top = k['CAR_GROUND'] - 87 - lift
+        if lift:   # ground shadow pieces, as DrawRollShadow
+            end, mid = obj_block(k['TILE_SHADOW_END'], 32), obj_block(k['TILE_SHADOW_MID'], 32)
+            put_sprite(end, cx - 48, k['CAR_GROUND'] - 28, 2)
+            put_sprite(mid, cx - 16, k['CAR_GROUND'] - 28, 2)
+            put_sprite(end, cx + 16, k['CAR_GROUND'] - 28, 2, hflip=True)
+        put_sprite(car, cx - 48, top, pl, hflip=flip)
+        if f'p{pl + 1}' in a.flames:
+            for fx in (FX1[pl], FX2[pl]):
+                x = (80 - fx) if flip else fx
+                put_sprite(flame[pl % 2], cx - 48 + x, top + FY[pl], 2)
+
+    if a.proj:
+        fb = obj_block(tabs['FireballTiles'][1], 16)
+        put_sprite(fb, a.proj - 8, k['CAR_GROUND'] - 56, 2, hflip=a.projdir < 0)
+    if a.combo in names:
+        ci = names.index(a.combo)
+        bg3[13] = msgs[ci * 32:(ci + 1) * 32]
 
     # BG3 on top (priority tiles)
     for r, row in bg3.items():
@@ -227,7 +274,7 @@ def main():
                     if v:
                         img[r * 8 + yy, c * 8 + xx] = pal[bp * 4 + v]
 
-    Image.fromarray(img).resize((W * 3, H * 3), Image.NEAREST).save(a.out)
+    Image.fromarray(img).resize((W * a.scale, H * a.scale), Image.NEAREST).save(a.out)
     print('wrote', a.out)
 
 

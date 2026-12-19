@@ -24,6 +24,9 @@ VRAMW_OBJ       = VRAM_OBJ >> 1
 ; HDMA road table layout (per buffer, 262 bytes):
 ;   [0]=96 [1..2]=dummy  [3]=$C0 [4..131]=64 words  [132]=$C0 [133..260]=64 words  [261]=0
 ROAD_BUF_SIZE   = 262
+; HDMA color-window table (headlights), 4 bytes per line (WH0..WH3):
+;   [0]=96 [1..4]=empty  [5]=$C0 [6..261]=64x4  [262]=$C0 [263..518]=64x4  [519]=0
+WIN_BUF_SIZE    = 520
 BAND_MASK       = $0040                 ; z band length 64 units
 
 ; Time of day: time += TIME_STEP per frame, keyframe = time >> 10 (64 keyframes)
@@ -73,6 +76,9 @@ PS_HIT          = 4
 PS_BLOCK        = 6
 PS_KO           = 8
 PS_WIN          = 10
+PS_THROWN       = 12
+PS_AIR          = 14                    ; jumping
+PS_LAND         = 16                    ; landing lag
 
 ; Fighter tuning (x is 12.4 fixed point)
 MAX_HP          = 96
@@ -84,9 +90,20 @@ P1_START_X      = 84 << 4
 P2_START_X      = 172 << 4
 WINS_NEEDED     = 2
 
-MOVE_DOOR       = 0
-MOVE_CHECK      = 2
-MOVE_ROLL       = 4
+; Move kinds (what a ground move's active frames do); move ids live in fighter.s
+K_MELEE         = 0
+K_AIR           = 2                     ; ground-started airborne attack (LiftTab arc)
+K_BLAST         = 4
+K_NITRO         = 6
+K_THROW         = 8
+
+AIRBORNE_LIFT   = 16                    ; lift above which ground hits whiff
+PROJ_SPEED      = 5
+PROJ_DAMAGE     = 9
+PROJ_STUN       = 18
+PROJ_KNOCK      = 40
+PROJ_HIT_RANGE  = 30
+PROJ_Y          = CAR_GROUND - 56
 
 ; OAM attribute bits
 OBJ_PRIO0       = $00

@@ -20,15 +20,43 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 
 ## Controls (both pads)
 
-| Input | Action |
+**Ground**
+| Input | Move |
 |---|---|
-| Left / Right | Move sideways |
-| Hold away from the opponent | Block (brake lights) |
-| Y | **Door Slap**: fast and short range |
-| B | **Body Check**: lunging side ram |
-| A | **Barrel Roll Chop**: car rolls into the air, big damage, long recovery |
-| Start | Start a match (best of 3) |
-| Select (hold) | Fast-forward the day/night cycle |
+| A / Up | Jump |
+| Y | Door Slap (light) |
+| B | Body Check (medium lunge) |
+| X | Exhaust Blast (projectile, one per car on screen) |
+| L | Brake-Check Throw (unblockable, close range) |
+| R | Nitro Ram (fast lunge with exhaust flames) |
+| Hold away from the opponent | Block |
+
+**Air** (one air move per jump; hold Left/Right to drift)
+| Input | Move |
+|---|---|
+| L / R | Barrel Roll left / right: dodge one way, hit the other |
+| Y | Air Door Chop |
+| B | Dive Slam (shockwave on landing) |
+| X | Air Blast (angles down to the road) |
+
+**Motion specials** (two d-pad taps relative to facing, then the button, within a few frames)
+| Car | Input | Move |
+|---|---|---|
+| both | ↓ ↑ + Y | Hydro Slam |
+| '63 Stingray (P1) | → → + B | Big Block Charge |
+| | ← ← + Y | Split-Window Slam (3 hits) |
+| | ↓ ↓ + X | Side-Pipe Shotgun (fast, short range) |
+| Testarossa (P2) | → → + B | Flat-12 Tornado (2-hit aerial spin) |
+| | ← → + Y | Strake Razor (2 hits) |
+| | ↓ ↓ + X | Rosso Inferno (slow, beats other projectiles) |
+
+**Combos:** when Door Slap connects (hit or block), you can cancel it into Body Check or a special. Body Check can cancel into a special. Hits that land while the opponent is still reeling count toward the **N HIT COMBO** counter.
+
+**Other:** cars can jump over each other and switch sides. Ground attacks pass under a car that's airborne. Throws beat block, and jumping beats throws and projectiles.
+
+Start begins a best-of-3 match. Hold Select to fast-forward the day/night cycle.
+
+The move tables at the top of `src/fighter.s` hold frame data for every move: startup, active, recovery, damage, reach, dash, stun, knockback, hits, cancels and projectile settings. Each car's special list (`SpecP1` / `SpecP2`) is a table of taps, button and move id, so adding a special takes one row.
 
 ## How it works
 
@@ -49,6 +77,10 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 | 1 | `BG1HOFS` | Per-line curve: `128 - curve*K[s]>>8` (PPU multiplier) |
 | 2 | `BG1VOFS` | Per-line band: picks road copy A or B from `(Z[s]+camz) & 64` |
 | 3 | `CGADD/CGDATA` | Sky gradient into color 0, every 2 lines |
+| 4 | `WH0-WH3` | Headlight cones: one color window per car, narrowing with perspective |
+| 5 | `COLDATA` | Headlight intensity per line, fading with distance. The level comes from the time of day |
+
+At night, color math adds the fixed color to BG1 inside either window. That lights the road ahead of each car and turns off while a car is airborne.
 
 Channels 1 and 2 are double-buffered in WRAM and rebuilt every frame. DMA uses channels 6 (ours) and 7 (libSFX).
 
@@ -75,6 +107,8 @@ Everything in `assets/` is placeholder art made by `tools/make_placeholder_art.p
 **Car palette slots**: 1 outline, 2–3 tyres, 4–5 glass, 6–10 body ramp, 11–12 chrome, **13–14 taillights (emissive)**, 15 accent. P1 is Deep Lagoon with a plum stripe; P2 is Obsidian Plum with a teal stripe.
 
 **Blender workflow:** render a turntable or roll sequence at 96×96 with an orthographic or long-lens camera behind the car. Quantize to 15 colors in the slot order above (for example with Aseprite, or a small PIL script). Save as indexed PNG.
+
+**Website:** every push to `main` runs `tools/make_site.sh`, which renders the screenshots from game data and zips the ROM, then deploys to GitHub Pages. In repo settings, set **Pages → Source** to *GitHub Actions* once.
 
 **Preview without an emulator:**
 ```sh

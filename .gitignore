@@ -1,4 +1,4 @@
-/libSFX/
+/libSFX
 /.build/
 /.build_libsfx/
 /data/
@@ -7,3 +7,4 @@
 *.dmap
 *.dnfo
 __pycache__/
+/_site/

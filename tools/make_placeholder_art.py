@@ -316,6 +316,36 @@ def spark(k):
     return im
 
 
+def fireball(k):
+    """Exhaust blast projectile, travelling right (mirrored in game for left)."""
+    im = Image.new('P', (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    wob = (0, 1, 0, -1)[k]
+    d.ellipse((1, 4 + wob, 9, 12 - wob), fill=12)          # trailing glow
+    d.ellipse((4, 3, 15, 13), fill=12)
+    d.ellipse((6, 4, 14, 12), fill=11)
+    d.ellipse((9, 6, 13, 10), fill=13)
+    for i in range(3):                                      # flicker sparks behind
+        x = (k * 3 + i * 5) % 6
+        d.point((x, 3 + (k + i * 4) % 10), fill=11)
+    return im
+
+
+def nitro(k):
+    """Exhaust flame blasting back toward the camera: ragged plume, hot core."""
+    im = Image.new('P', (16, 16), 0)
+    d = ImageDraw.Draw(im)
+    h = 11 + 3 * k
+    outer = [(6, 0), (10, 0), (12, 4), (14, 7), (12, 9), (13, h - 2), (10, h - 4), (8, h),
+             (6, h - 4), (3, h - 2), (4, 9), (2, 7), (4, 4)]
+    if k:
+        outer = [(x + (1 if i % 3 == 0 else 0), y) for i, (x, y) in enumerate(outer)]
+    d.polygon(outer, fill=12)
+    d.polygon([(7, 0), (9, 0), (11, 5), (10, h - 5), (8, h - 3), (6, h - 5), (5, 5)], fill=11)
+    d.ellipse((6, 0, 9, 4 + k), fill=13)
+    return im
+
+
 # ---------------------------------------------------------------- mountains BG2
 MTN_PAL = [(255, 0, 255)] + [hx(c) for c in (
     '6a5a8c', '574878', '8a7aa8', '3c3a5c', '2c2a48', '24243a', '3a4058', 'd8d0e8')]
@@ -425,6 +455,9 @@ def main():
     save_indexed(shadow_mid(), MISC_PAL, f'{ROOT}/sprites/shadow_mid.png')
     for k in range(4):
         save_indexed(spark(k), MISC_PAL, f'{ROOT}/sprites/spark_{k}.png')
+        save_indexed(fireball(k), MISC_PAL, f'{ROOT}/sprites/fireball_{k}.png')
+    for k in range(2):
+        save_indexed(nitro(k), MISC_PAL, f'{ROOT}/sprites/nitro_{k}.png')
     save_indexed(mountains(), MTN_PAL, f'{ROOT}/bg/mountains.png')
     save_indexed(font(), BG3_PAL, f'{ROOT}/bg/font.png')
     print('placeholder art written to', os.path.abspath(ROOT))

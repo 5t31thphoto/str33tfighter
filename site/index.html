@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>STR33T FIGHTER</title>
+<meta name="description" content="A two-player SNES fighting game where the fighters are cars.">
+<meta property="og:title" content="STR33T FIGHTER">
+<meta property="og:image" content="shots/sunset.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #121212; --surface: #232323; --text: #f0ffff; --muted: #9fb3b3;
+    --neon: #00ff00; --teal: #007373; --plum: #5d005d;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    background: var(--bg); color: var(--text);
+    font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  main { max-width: 1040px; margin: 0 auto; padding: 56px 24px 40px; }
+  .shot { display: block; width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; }
+  header { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: center; }
+  .frame { padding: 6px; border-radius: 8px; background: linear-gradient(135deg, var(--teal), var(--plum)); }
+  h1 {
+    font-family: "Press Start 2P", ui-monospace, monospace; font-size: clamp(22px, 3.6vw, 36px);
+    line-height: 1.3; letter-spacing: 1px; margin-bottom: 18px;
+  }
+  h1 span { color: var(--neon); }
+  .tag { color: var(--muted); margin-bottom: 28px; }
+  .btn {
+    display: inline-block; background: var(--neon); color: var(--bg); text-decoration: none;
+    font-family: "Press Start 2P", ui-monospace, monospace; font-size: 13px;
+    padding: 16px 22px; border-radius: 4px; transition: transform .1s;
+  }
+  .btn:hover { transform: translateY(-2px); }
+  .btn:focus-visible { outline: 3px solid var(--text); outline-offset: 3px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 14px; }
+  .gallery { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 56px 0; }
+  .gallery .shot { border: 1px solid #2e2e2e; }
+  .moves {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px;
+  }
+  .col { background: var(--surface); border-radius: 8px; padding: 18px 20px; border-top: 3px solid var(--teal); }
+  .col:nth-child(2) { border-top-color: var(--plum); }
+  .col:nth-child(3) { border-top-color: var(--neon); }
+  .col h2 { font: 12px "Press Start 2P", ui-monospace, monospace; margin-bottom: 14px; }
+  .col div { font-size: 14px; color: var(--muted); margin: 7px 0; }
+  .car { font-size: 12px; color: var(--text); margin: 14px 0 4px; text-transform: uppercase; letter-spacing: 1px; }
+  kbd {
+    display: inline-block; min-width: 26px; text-align: center; margin-right: 8px;
+    font: 10px "Press Start 2P", ui-monospace, monospace; color: var(--text);
+    background: var(--plum); padding: 6px 7px; border-radius: 3px;
+  }
+  kbd + kbd { margin-left: -4px; }
+  footer { color: var(--muted); font-size: 13px; margin-top: 40px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+  footer a { color: var(--text); }
+  @media (max-width: 760px) {
+    header { grid-template-columns: 1fr; gap: 28px; }
+    .gallery, .moves { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="frame"><img class="shot" src="shots/sunset.png" width="256" height="224" alt="Two cars fighting side by side on a highway at sunset"></div>
+    <div>
+      <h1>STR33T<br><span>FIGHTER</span></h1>
+      <p class="tag">Two cars. One endless road. Fight.</p>
+      <a class="btn" href="str33tfighter.zip" download>Download ROM</a>
+      <p class="meta">SNES · 2 players · .sfc in a zip · build {{VERSION}}</p>
+    </div>
+  </header>
+
+  <section class="gallery" aria-label="Screenshots">
+    <img class="shot" src="shots/title.png" width="256" height="224" alt="Title screen on the open road">
+    <img class="shot" src="shots/day.png" width="256" height="224" alt="Nitro ram and an exhaust blast mid-combo in daylight">
+    <img class="shot" src="shots/night.png" width="256" height="224" alt="Headlights on the road at night while the Testarossa jumps">
+  </section>
+
+  <section class="moves" aria-label="Moves">
+    <div class="col">
+      <h2>Ground</h2>
+      <div><kbd>A</kbd>Jump</div>
+      <div><kbd>Y</kbd>Door Slap</div>
+      <div><kbd>B</kbd>Body Check</div>
+      <div><kbd>X</kbd>Exhaust Blast</div>
+      <div><kbd>L</kbd>Brake-Check Throw</div>
+      <div><kbd>R</kbd>Nitro Ram</div>
+      <div><kbd>&larr;</kbd>Hold back to block</div>
+    </div>
+    <div class="col">
+      <h2>Air</h2>
+      <div><kbd>L</kbd><kbd>R</kbd>Barrel Roll</div>
+      <div><kbd>Y</kbd>Air Door Chop</div>
+      <div><kbd>B</kbd>Dive Slam</div>
+      <div><kbd>X</kbd>Air Blast</div>
+    </div>
+    <div class="col">
+      <h2>Specials</h2>
+      <div><kbd>&darr;&uarr;Y</kbd>Hydro Slam</div>
+      <p class="car">&rsquo;63 Stingray</p>
+      <div><kbd>&rarr;&rarr;B</kbd>Big Block Charge</div>
+      <div><kbd>&larr;&larr;Y</kbd>Split-Window Slam</div>
+      <div><kbd>&darr;&darr;X</kbd>Side-Pipe Shotgun</div>
+      <p class="car">Testarossa</p>
+      <div><kbd>&rarr;&rarr;B</kbd>Flat-12 Tornado</div>
+      <div><kbd>&larr;&rarr;Y</kbd>Strake Razor</div>
+      <div><kbd>&darr;&darr;X</kbd>Rosso Inferno</div>
+    </div>
+  </section>
+
+  <footer>
+    <span>BasaltSoftworks</span>
+    <a href="https://github.com/5t31thphoto/str33tfighter">Source on GitHub</a>
+  </footer>
+</main>
+</body>
+</html>

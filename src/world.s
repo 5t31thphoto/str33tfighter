@@ -63,8 +63,15 @@ WorldUpdate:
         sta     cgram_ptr
         lda     #1
         sta     cgram_dirty
-        lda     kf_prev
+        lda     kf_prev                 ; headlight intensity for this keyframe
         tax
+        lda     KfLight,x
+        and     #$00FF
+        sta     light_level
+        asl
+        tay
+        lda     LightPtr,y
+        sta     light_ptr
         lda     KfStars,x
         and     #$00FF
         cmp     stars_state
@@ -197,4 +204,101 @@ RoadBuild:
 :       cpx     #ROAD_LINES*2
         bne     @line
         RW a8
+        rts
+
+;-------------------------------------------------------------------------------
+; Headlight cones: per road line, a color window around each car's lane,
+; narrowing with perspective toward the vanishing point. The fixed color
+; (added to BG1 inside the windows) fades with distance via HDMA ch5.
+;   centre(s) = 128 + road_off(s) + (car_off * BeamScale[s]) >> 8
+;   window    = centre +- BeamHW[s], clamped to the screen
+.macro BEAM_SIDE off, dis
+.local empty, l_ok, r_ok, store
+        lda     dis
+        bne     empty
+        RW a8
+        lda     BeamScale,x
+        sta     M7A
+        lda     BeamScale+1,x
+        sta     M7A
+        lda     off
+        sta     M7B
+        RW a16
+        lda     MPYM
+        clc
+        adc     bcx
+        sta     bcc_
+        sec
+        sbc     bhw
+        bpl     l_ok
+        lda     #0
+l_ok:   cmp     #256
+        bcs     empty
+        sta     bl
+        lda     bcc_
+        clc
+        adc     bhw
+        bmi     empty
+        cmp     #256
+        bcc     r_ok
+        lda     #255
+r_ok:   xba
+        ora     bl
+        bra     store
+empty:  lda     #$00FF                  ; left 255 > right 0: no window
+store:  sta     (zp_w),y
+.endmacro
+
+BuildBeams:
+        RW_assume a8i16
+        RW a16
+        ldx     buf_sel
+        lda     WinBufAddr,x
+        sta     zp_w
+        sta     win_pub
+        lda     light_level             ; daytime: fixed color is 0, skip the work
+        bne     :+
+        RW a8
+        rts
+:       ldx     #0
+@car:   lda     p_x,x                   ; lane offset from screen centre
+        lsr
+        lsr
+        lsr
+        lsr
+        sec
+        sbc     #128
+        sta     beam_off,x
+        lda     p_lift,x                ; no beam while airborne or sliding out
+        ora     p_yoff,x
+        sta     beam_dis,x
+        inx
+        inx
+        cpx     #4
+        bne     @car
+
+        ldx     #BEAM_S0*2
+        ldy     #6 + BEAM_S0*4
+BeamLine:
+        lda     road_off,x
+        clc
+        adc     #128
+        sta     bcx
+        lda     BeamHW,x
+        sta     bhw
+        BEAM_SIDE beam_off, beam_dis
+        iny
+        iny
+        BEAM_SIDE beam_off+2, beam_dis+2
+        iny
+        iny
+        inx
+        inx
+        cpx     #128                    ; skip the second repeat header
+        bne     :+
+        iny
+:       cpx     #(BEAM_S1+1)*2
+        beq     :+
+        jmp     BeamLine
+:       RW a8
         rts

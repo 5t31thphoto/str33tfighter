@@ -23,6 +23,10 @@ BuildOam:
         stz     oam_idx
 
         jsr     DrawSpark
+        ldx     #0
+        jsr     DrawProjectile
+        ldx     #2
+        jsr     DrawProjectile
 
         ; attacker drawn in front of the other car
         lda     p_state+2
@@ -162,7 +166,7 @@ DrawCar:
         ldy     p_flash,x
         beq     :+
         lda     #OBJ_PRIO3 | OBJ_PAL_FLASH
-:       ldy     p_facing,x
+:       ldy     p_vflip,x
         beq     :+
         ora     #OBJ_HFLIP
 :       ora     CarTileHi,x             ; tile bit 8 (P2 slot is in the upper table)
@@ -199,7 +203,7 @@ DrawCar:
         and     #$FF00
         ora     tmp3
         sta     oam_attr
-        lda     p_facing,x
+        lda     p_vflip,x
         bne     :+
         lda     car_left
         clc
@@ -220,7 +224,8 @@ DrawCar:
         sta     oam_big
         jsr     OamAdd
 
-@cells: lda     #1
+@cells: jsr     DrawFlames
+        lda     #1
         sta     oam_big
         lda     car_row
         sta     car_r
@@ -242,7 +247,7 @@ DrawCar:
         ; x: left + c*32 (mirrored column when flipped)
         ldx     car_player
         lda     car_c
-        ldy     p_facing,x
+        ldy     p_vflip,x
         beq     :+
         eor     #3
         dec     a                       ; 2 - c
@@ -473,3 +478,80 @@ DrawSpark:
         stz     oam_big
         jsr     OamAdd
 :       rts
+
+;-------------------------------------------------------------------------------
+; Exhaust flames (nitro / blast): two 16x16 sprites at the tailpipes, in front
+; of the car. Uses car_left/car_top/car_attr from DrawCar; x = player.
+DrawFlames:
+        RW_assume a16i16
+        lda     p_flames,x
+        beq     @out
+        stz     oam_big
+        lda     frame_count
+        and     #2
+        tay
+        lda     NitroTiles,y
+        ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        sta     oam_attr
+        lda     car_top
+        clc
+        adc     CarFlameY,x
+        sta     oam_y
+        lda     CarFlameX1,x
+        jsr     @one
+        lda     CarFlameX2,x
+        jsr     @one
+@out:   rts
+@one:   ldy     p_vflip,x               ; mirrored car: x' = 80 - x
+        beq     :+
+        eor     #$FFFF
+        sec
+        adc     #80
+:       clc
+        adc     car_left
+        sta     oam_x
+        jmp     OamAdd
+
+; Projectile: fireball (big ones draw a second ball as a trail).
+DrawProjectile:
+        RW_assume a16i16
+        lda     p_proj_on,x
+        beq     @out
+        stz     oam_big
+        lda     p_proj_t,x
+        lsr
+        and     #6
+        tay
+        lda     FireballTiles,y
+        ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
+        ldy     p_proj_speed,x
+        bpl     :+
+        ora     #OBJ_HFLIP << 8
+:       sta     oam_attr
+        lda     #PROJ_Y
+        sec
+        sbc     p_proj_lift,x
+        sta     oam_y
+        lda     p_proj_x,x
+        sec
+        sbc     #8
+        sta     oam_x
+        jsr     OamAdd
+        lda     p_proj_big,x
+        beq     @out
+        lda     oam_y                   ; second, offset ball for the big fireball
+        sec
+        sbc     #6
+        sta     oam_y
+        lda     p_proj_speed,x
+        bpl     :+
+        lda     oam_x
+        clc
+        adc     #7
+        bra     :++
+:       lda     oam_x
+        sec
+        sbc     #7
+:       sta     oam_x
+        jsr     OamAdd
+@out:   rts
