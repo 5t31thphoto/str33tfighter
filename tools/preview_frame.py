@@ -234,7 +234,7 @@ def main():
 
     # cars (frame data straight from the streamed blobs)
     flame = [obj_block(tabs['NitroTiles'][i], 16) for i in range(2)]
-    FX1, FX2, FY = (25, 20), (55, 60), (78, 77)
+    FX1, FX2, FY = (24, 27), (56, 53), (82, 82)
     for pl, (cx, fr, flip, lift) in enumerate(((a.p1x, a.p1, False, a.p1lift), (a.p2x, a.p2, True, a.p2lift))):
         blob = rd(f"car_p{pl + 1}_{fr:02d}.bin")
         t = decode_tiles(blob, 4)

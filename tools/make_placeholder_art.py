@@ -439,12 +439,8 @@ def font():
 
 
 def main():
-    for name, builder, pal in (('p1', corvette_body, P1_PAL), ('p2', testarossa_body, P2_PAL)):
-        body = builder()
-        for i, fr in enumerate(car_frames(body)):
-            save_indexed(fr, pal, f'{ROOT}/cars/{name}/frame_{i:02d}.png')
-        for i, dr in enumerate(door_frames(pal)):
-            save_indexed(dr, pal, f'{ROOT}/cars/{name}/door_{i}.png')
+    # Cars are pre-rendered by tools/render_cars.py (SDF raymarcher); this script
+    # only makes the remaining 2D placeholders.
     save_indexed(sun(), MISC_PAL, f'{ROOT}/sprites/sun.png')
     save_indexed(moon(), MISC_PAL, f'{ROOT}/sprites/moon.png')
     for i, h in enumerate((5, 8, 11, 15)):

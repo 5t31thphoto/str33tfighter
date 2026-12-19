@@ -218,7 +218,7 @@ DrawCar:
 :       sta     oam_x
         lda     car_top
         clc
-        adc     #36
+        adc     CarDoorY,x
         sta     oam_y
         lda     #1
         sta     oam_big

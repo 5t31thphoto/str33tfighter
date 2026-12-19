@@ -92,7 +92,7 @@ Channels 1 and 2 are double-buffered in WRAM and rebuilt every frame. DMA uses c
 
 ## Replacing the art
 
-Everything in `assets/` is placeholder art made by `tools/make_placeholder_art.py`. Replace any PNG with your own render at the **same size, as an indexed (P-mode) PNG with index 0 transparent**, then run `make`.
+Everything in `assets/` is placeholder art. The cars are pre-rendered by `tools/render_cars.py`, which drives a small C SDF raymarcher (`tools/carrender/`) with paint, chrome, glass, rubber and lamp materials and quantizes into the palette slots with ordered dithering. The rest comes from `tools/make_placeholder_art.py`. Replace any PNG with your own render at the **same size, as an indexed (P-mode) PNG with index 0 transparent**, then run `make`.
 
 | File | Size | Notes |
 |---|---|---|
