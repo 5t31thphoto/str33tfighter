@@ -96,14 +96,14 @@ OamAdd:
         RW_assume a16i16
         phx
         phy
-        lda     oam_y                   ; screen shake
+        lda     oam_y                   ; screen shake (callers keep oam_y)
         clc
         adc     oam_dy
-        sta     oam_y
+        sta     ob_y
         lda     oam_idx
         cmp     #128
         bcs     @far
-        lda     oam_y
+        lda     ob_y
         clc
         adc     #32
         cmp     #256
@@ -119,7 +119,7 @@ OamAdd:
         ; ---- scanline budget: the PPU fetches at most 34 tiles per line and, when
         ; over, drops tiles from the FIRST sprites (our cars). Track tiles per
         ; 8-line band; non-essential sprites skip if any covered band would overflow.
-        lda     oam_y
+        lda     ob_y
         bpl     :+
         lda     #0
 :       lsr
@@ -132,7 +132,7 @@ OamAdd:
         beq     :+
         lda     #31
 :       clc
-        adc     oam_y
+        adc     ob_y
         cmp     #224
         bcc     :+
         lda     #223
@@ -175,7 +175,7 @@ OamAdd:
         asl
         asl
         tax
-        lda     oam_y
+        lda     ob_y
         and     #$00FF
         xba
         sta     tmp3
@@ -910,11 +910,12 @@ DrawDamage:
         lda     SparkTiles,y
         ora     #(OBJ_PRIO3 | OBJ_PAL_MISC) << 8
         sta     oam_attr
-        lda     #2                      ; off a rear corner, alternating sides
-        bit     frame_count
-        bvc     :+
-        lda     #78
+        lda     frame_count             ; off a rear corner, alternating sides
+        and     #$0040
+        beq     :+
+        lda     #76
 :       clc
+        adc     #2
         adc     car_left
         sta     oam_x
         lda     car_top

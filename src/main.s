@@ -87,6 +87,7 @@ oam_ess:        .res 2          ; 1 = gameplay sprite (always drawn)
 ob_first:       .res 2          ; OamAdd budget scratch
 ob_last:        .res 2
 ob_w:           .res 2
+ob_y:           .res 2          ; OamAdd: y after the shake offset
 line_tiles:     .res 28*2
 post_two:       .res 2       ; sprite tiles per 8-line band this frame
 
@@ -1001,7 +1002,7 @@ UplCar:
         ldx     upl_player
         lda     car_vram,x
         clc
-        adc     p_carbase,x             ; global frame index: car*13 + frame
+        adc     p_carbase,x             ; global frame index: car*CAR_FRAMES + frame
         sta     tmp0                    ; g
         asl
         tax

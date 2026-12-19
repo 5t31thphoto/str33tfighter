@@ -270,9 +270,18 @@ BuildBeams:
         sec
         sbc     #128
         sta     beam_off,x
-        lda     p_lift,x                ; no beam while airborne or sliding out
+        clc                             ; off screen (a wreck flung it): the
+        adc     #128                    ; signed 8-bit multiply would wrap
+        and     #$FF00
+        ora     p_lift,x                ; no beam while airborne or sliding out,
         ora     p_yoff,x
+        ora     p_gone,x                ; vanished,
         sta     beam_dis,x
+        lda     p_dmg,x                 ; or burnt out (lights dead)
+        cmp     #3
+        bne     :+
+        sta     beam_dis,x
+:
         inx
         inx
         cpx     #4

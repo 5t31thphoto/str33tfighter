@@ -211,20 +211,27 @@ StFight:
         bne     :+
         lda     #MSG_BLANK
         jsr     SetText11
-:       lda     combo_timer             ; combo counter fades out
+:       jsr     FadeCombo
+        lda     #1
+        sta     input_on
+        jmp     PlayersUpdate
+
+; The N HIT COMBO line fades out on its own (also through K.O. / DEMOLISH IT!).
+FadeCombo:
+        RW_assume a16i16
+        lda     combo_timer
         beq     :+
         dec     combo_timer
         bne     :+
         lda     #MSG_BLANK
         jsr     SetText13
-:       lda     #1
-        sta     input_on
-        jmp     PlayersUpdate
+:       rts
 
 StKO:
         RW_assume a16i16
         lda     #MSG_KO
         jsr     SetText11
+        jsr     FadeCombo
         stz     input_on
         jsr     PlayersUpdate
         inc     game_timer

@@ -64,6 +64,7 @@ StFinish:
         bra     :++
 :       lda     #MSG_BLANK
 :       jsr     SetText11
+        jsr     FadeCombo
         inc     game_timer
         ldx     winner
         lda     p_bot,x
