@@ -448,15 +448,37 @@ SelCountdown:
         jsr     @auto
         rts
 @auto:  lda     sel_lock,x
-        bne     :+
-        lda     SelDefault,x
-        sta     sel_cur,x
+        bne     @done
+        lda     bot_seq,x               ; a different car every match: in 1P you
+        inc     bot_seq,x               ; end up fighting the whole garage
+        clc
+        adc     SelDefault,x
+:       cmp     #NCARS
+        bcc     :+
+        sbc     #NCARS
+        bra     :-
+:       sta     sel_cur,x
+        txa                             ; not the car the person picked
+        eor     #2
+        tay
+        lda     sel_lock,y
+        beq     :++
+        lda     sel_cur,x
+        cmp     sel_cur,y
+        bne     :++
+        inc     bot_seq,x
+        inc     a
+        cmp     #NCARS
+        bcc     :+
+        lda     #0
+:       sta     sel_cur,x
+:
         lda     #1
         sta     sel_lock,x
         sta     p_bot,x
         lda     #SFX_CRASH
         jsr     PlaySfx
-:       rts
+@done:  rts
 
 SelDefault: .word 0, 1                  ; Stingray for P1, Testarossa for P2
 SelLeft:    .word 2, 0, 1, 5, 3, 4

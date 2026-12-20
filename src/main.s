@@ -89,6 +89,10 @@ cloud_scroll:   .res 2          ; cloud band (screen lines 0-31) scroll
 mtn_latch:      .res 2          ; mountain scroll for the line-32 IRQ
 mtn_vofs:       .res 2          ; ... and its vertical scroll (hill, sink, shake)
 stuck_t:        .res 4          ; per player: frames lost off screen mid-round
+bot_seq:        .res 4          ; per slot: CPU car rotation (kept across matches)
+paused:         .res 2
+pause_m11:      .res 2
+pause_m13:      .res 2
 zone:           .res 2          ; current zone (horizon art + verge colours)
 zone_t:         .res 2          ; frames until the next zone change
 zone_phase:     .res 2          ; 0 cruising, 1 sinking, 2 streaming, 3 rising
@@ -520,6 +524,46 @@ EnterFight:
 
 FightUpdate:
         RW_assume a8i16
+        RW a16
+        lda     joy_trig                ; START pauses the round
+        ora     joy_trig+2
+        and     #JOY_START
+        beq     @np
+        lda     game_state
+        cmp     #GS_FIGHT
+        bne     @np
+        lda     paused
+        eor     #1
+        sta     paused
+        beq     @resume
+        lda     msg11
+        sta     pause_m11
+        lda     msg13
+        sta     pause_m13
+        lda     #MSG_PAUSED
+        jsr     SetText11
+        lda     #MSG_SELECT_TO_CHANGE_CARS
+        jsr     SetText13
+        bra     @np
+@resume:
+        lda     pause_m11
+        jsr     SetText11
+        lda     pause_m13
+        jsr     SetText13
+@np:    lda     paused
+        beq     @run
+        lda     joy_trig                ; SELECT while paused: back to car select
+        ora     joy_trig+2
+        and     #JOY_SELECT
+        beq     :+
+        stz     paused
+        lda     #SC_SELECT
+        sta     scene_req
+:       RW a8
+        jsr     ScheduleUpload
+        jsr     BuildOam
+        jmp     HudUpdate
+@run:   RW a8
         jsr     BotInput
         jsr     GameUpdate
         jsr     BrakeLamps
@@ -535,6 +579,7 @@ FightUpdate:
 SetupCars:
         RW_assume a8i16
         RW a16
+        stz     paused
         lda     rng                     ; stir the bots' dice with the menu time
         eor     frame_count
         bne     :+

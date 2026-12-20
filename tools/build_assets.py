@@ -90,7 +90,7 @@ for s in range(ROAD_LINES):
     for x in range(512):
         u = abs(x + 0.5 - 256) / hw
         if u <= 0.94:
-            c = 5 if abs(u - 1 / 3) < 0.022 else 4
+            c = 5 if (s >= 20 and abs(u - 1 / 3) < max(0.022, 0.55 / hw)) else 4
         elif u <= 1.0:
             c = 6
         elif u <= 1.12:
@@ -245,7 +245,8 @@ def text_row(msg):
 
 MESSAGES = ['', 'STR33T FIGHTER', 'PRESS START', 'ROUND 1', 'ROUND 2', 'ROUND 3',
             'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.'] + \
-           [f'{n} HIT COMBO' for n in range(2, 10)] + ['PRESS ANY BUTTON'] + moves.COMBO_NAMES
+           [f'{n} HIT COMBO' for n in range(2, 10)] + ['PRESS ANY BUTTON'] + moves.COMBO_NAMES + \
+           ['PAUSED', 'SELECT TO CHANGE CARS']
 inc.append('.segment "RODATA"')
 for i, m in enumerate(MESSAGES):
     name = 'MSG_' + (m.replace(' ', '_').replace('!', '').replace('.', '') or 'BLANK')
@@ -256,7 +257,7 @@ for m in MESSAGES:
 blob('MsgTable', 'msgtable.bin', b''.join((w & 0xFFFF).to_bytes(2, 'little') for w in msg_words))   # outside bank 0: read with f:
 # big versions (rows 10 + 11) of the short fight calls
 BIG_MSGS = ['ROUND 1', 'ROUND 2', 'ROUND 3', 'FIGHT!', 'K.O.', 'P1 WINS', 'P2 WINS', 'DOUBLE K.O.',
-            'COUNTER!', 'DEMOLISH IT!', 'TOTALED!']
+            'COUNTER!', 'DEMOLISH IT!', 'TOTALED!', 'PAUSED']
 BIG_TOP = BG3_PRIO | (4 << 10)
 BIG_BOT = BG3_PRIO | (5 << 10)
 big_words, big_idx = [], []
@@ -709,7 +710,7 @@ for s_ in range(ROAD_LINES):
     L = 64
     while L < 3 * dzds and L < 0x8000:
         L *= 2
-    band_mask.append(L)
+    band_mask.append(0 if s_ < 16 else L)   # far rows: one shade, no flicker
 table('BandMask', '.word', band_mask)
 table('KTab', '.word', KTab)
 table('HWTab', '.word', HWTab)

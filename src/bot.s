@@ -11,12 +11,17 @@ BOT_BUTTONS     = JOY_B | JOY_Y | JOY_A | JOY_X | JOY_L | JOY_R
 BotInput:
         RW_assume a8i16
         RW a16
-        lda     game_state              ; DEMOLISH IT!: CPU cars sit still (the
-        cmp     #GS_FINISH              ; winner decides in StFinish)
-        bne     @run
-        ldx     #0
-        jsr     @quiet
-        ldx     #2
+        lda     game_state              ; DEMOLISH IT!: a CPU winner drives on
+        cmp     #GS_FINISH              ; (it picks its wreck in StFinish), the
+        bne     @run                    ; dazed loser gets no input
+        lda     winner
+        tax
+        lda     p_bot,x
+        beq     :+
+        jsr     BotOne
+:       lda     winner
+        eor     #2
+        tax
         jsr     @quiet
         RW a8
         rts

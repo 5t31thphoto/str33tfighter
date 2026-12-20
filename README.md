@@ -20,7 +20,7 @@ make                          # -> str33tfighter.sfc (+ .cpu.sym for the debugge
 
 ## Flow
 
-Title screen → **car select** (both players pick from a 3×2 grid at the same time: d-pad moves, any face button or Start locks in) → **VS** screen → best-of-3 fight → back to car select, like the arcade. If both players pick the same car, P2 gets that car's alternate paint.
+Title screen → **car select** (both players pick from a 3×2 grid at the same time: d-pad moves, any face button or Start locks in) → **VS** screen → best-of-3 fight → back to car select, like the arcade. If both players pick the same car, P2 gets that car's alternate paint. A slot nobody picks is driven by the CPU in a different car every match, so a solo player works through the whole garage. **Start** pauses a round; **Select** while paused goes back to car select.
 
 **CPU players:** the select screen counts down from 10. Anyone who hasn't locked in by zero gets their default car (P1 Stingray, P2 Testarossa) driven by the CPU (`src/bot.s`). So one person can play alone from either pad, and with nobody there two CPUs fight, back to select, and so on. After the match a human winner presses any button to go back to select; a CPU winner moves on by itself after a couple of seconds.
 
@@ -64,16 +64,16 @@ Title screen → **car select** (both players pick from a 3×2 grid at the same 
 
 New mechanics in the specials: **counter stances** (a melee hit during the stance is turned straight back), **launchers** (send the opponent up so a chain can juggle them), **unblockable** moves, and **cross-ups** that sail over the opponent. Every hit has a freeze on impact that scales with its weight, and the car that's hit rattles. Heavy hits throw a three-spark burst; knockdowns bounce once.
 
-**Wrecks** (our fatalities): win the deciding round and the loser is left dazed and smoking while **DEMOLISH IT!** flashes. You have five seconds to enter your car's wreck (three taps relative to facing + a button, from the right distance). A plain hit just knocks the wreck away, and if time runs out it rolls off. A CPU winner usually goes for it. Afterwards: **TOTALED!**
+**Wrecks** (our fatalities): win the deciding round and the loser is left dazed and smoking while **DEMOLISH IT!** flashes. You have five seconds to enter your car's wreck (two taps relative to facing + a button, from any distance). A plain hit just knocks the wreck away, and if time runs out it rolls off. A CPU winner always goes for it. Afterwards: **TOTALED!**
 
 | Car | Input | Range | Wreck |
 |---|---|---|---|
-| '63 Stingray | →, ↓, → + B | close | Side Pipe Inferno: backs up, revs and nitro-rams the wreck into a rolling, exploding fireball |
-| Testarossa | ↓, ↓, → + Y | close | Flat Twelve Furnace: spins into the wreck like a grinder until it burns and blows |
-| Countach | ←, ←, → + B | far | Sky High Stampede: gores the wreck so high it leaves the screen, then it comes down in flames |
-| '69 Charger | →, ←, → + X | far | Hood Hop Crush: hops onto the roof, crushes it flat, and the blast throws it clear |
-| DeLorean | →, →, → + B | far | Outatime: hits 88 MPH: three lightning strikes and the wreck is gone, leaving two fire trails |
-| 930 Turbo | ←, ↓, ← + X | close | Oversteer Oblivion: whips the tail out, sends the wreck cartwheeling off the road; boom, off camera |
+| '63 Stingray | ↓, → + B | any | Side Pipe Inferno: backs up, revs and nitro-rams the wreck into a rolling, exploding fireball |
+| Testarossa | ↓, → + Y | any | Flat Twelve Furnace: spins into the wreck like a grinder until it burns and blows |
+| Countach | ←, → + B | any | Sky High Stampede: gores the wreck so high it leaves the screen, then it comes down in flames |
+| '69 Charger | ←, → + X | any | Hood Hop Crush: hops onto the roof, crushes it flat, and the blast throws it clear |
+| DeLorean | →, → + B | any | Outatime: hits 88 MPH: three lightning strikes and the wreck is gone, leaving two fire trails |
+| 930 Turbo | ↓, ← + X | any | Oversteer Oblivion: whips the tail out, sends the wreck cartwheeling off the road; boom, off camera |
 
 Wrecks are short scripts in `src/fatality.s`: moves, launches with gravity, barrel rolls, roof landings, burnt-out paint, vanishing, explosions, flung door panels, lightning, fire trails, screen flash and shake.
 

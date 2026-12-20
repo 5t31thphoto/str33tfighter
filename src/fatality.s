@@ -71,13 +71,15 @@ StFinish:
         ldx     winner
         lda     p_bot,x
         beq     @human
-        lda     game_timer              ; a CPU winner makes up its mind
-        cmp     #70
-        bne     @play
+        lda     game_timer              ; a CPU winner wrecks it, soon
+        cmp     #45
+        bcc     @play
+        cmp     #110
+        bcs     :+
         jsr     Rand16
-        and     #3
-        beq     @play
-        jmp     StartFatality
+        and     #15
+        bne     @play
+:       jmp     StartFatality
 @human: jsr     CheckFatality
         bcc     @play
         jmp     StartFatality
@@ -123,42 +125,22 @@ CheckFatality:
         lda     a:6,y                   ; button
         and     joy_trig,x
         beq     @no
-        lda     a:0,y
-        cmp     p_d0,x
-        bne     @no
-        lda     a:2,y
+        lda     a:2,y                   ; the last two taps
         cmp     p_d1,x
         bne     @no
         lda     a:4,y
         cmp     p_d2,x
         bne     @no
-        lda     frame_count             ; quick enough
+        lda     frame_count             ; button within half a second of the taps
         sec
         sbc     p_t2,x
-        cmp     #16
+        cmp     #30
         bcs     @no
         lda     p_t2,x
         sec
         sbc     p_t1,x
-        cmp     #25
+        cmp     #40
         bcs     @no
-        lda     p_t1,x
-        sec
-        sbc     p_t0,x
-        cmp     #25
-        bcs     @no
-        jsr     CarDist                 ; and from the right range
-        sta     f_reach
-        lda     a:8,y
-        bne     @far
-        lda     f_reach
-        cmp     #117
-        bcs     @no
-        sec
-        rts
-@far:   lda     f_reach
-        cmp     #150
-        bcc     @no
         sec
         rts
 @no:    clc

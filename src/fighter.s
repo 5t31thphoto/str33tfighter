@@ -835,18 +835,7 @@ PsIdle:
         beq     :+
         lda     #MOVE_THROW
         jmp     StartMove
-:       bit     #JOY_UP
-        beq     @out
-        ; Up jumps, unless it completes a Down,Up motion (a button may follow)
-        lda     p_d1,x
-        cmp     #DIR_D
-        bne     :+
-        lda     p_t2,x
-        sec
-        sbc     p_t1,x
-        cmp     #MOTION_GAP + 1
-        bcc     @out
-:       jmp     StartJump
+:
 @out:   rts
 
 ; A normal that may begin a chain: a = button code, y = move.
@@ -1720,9 +1709,9 @@ ApplyHitCore:
         lda     p_hp,y
         sec
         sbc     f_tmp
-        bcc     :+
-        bne     :++
-:       lda     #1
+        beq     :+
+        bcs     :++
+:       jmp     @ko                     ; chip damage finishes a car on its last legs
 :       sta     p_hp,y
         rts
 
