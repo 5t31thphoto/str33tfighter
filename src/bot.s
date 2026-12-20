@@ -86,7 +86,14 @@ BotOne:
 :       jsr     BotDecide
 
 @out:   lda     bot_in,x                ; abstract -> real directions
+        bit     #JOY_L | JOY_R          ; shoulders are screen sides now: any
+        beq     :+                      ; shoulder the bot presses means toward
+        and     #($FFFF ^ (JOY_L | JOY_R))  ; the opponent (throw / ram)
+        ora     #JOY_R
         ldy     p_facing,x
+        beq     :+
+        eor     #JOY_R | JOY_L
+:       ldy     p_facing,x
         beq     @set
         sta     tmp0
         and     #($FFFF ^ (JOY_LEFT | JOY_RIGHT))

@@ -20,7 +20,8 @@ FLOW     Title: START -> car select: d-pad picks, any face button locks in
          ends = the CPU drives your default car (play solo from either pad).
 
 GROUND   A jump | Y door slap | B handbrake whip | X exhaust blast
-         L brake-check throw (beats block) | R nitro ram | hold back = block
+         L / R toward opponent: throw if touching (beats block), else nitro ram
+         L / R away: nitro dash that way | hold back = block
 AIR      L / R barrel roll left / right | Y air door chop | B dive slam | X air blast
 SPECIALS_AND_CHAINS
 Hold SELECT to fast-forward the time of day.

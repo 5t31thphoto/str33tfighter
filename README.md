@@ -33,12 +33,12 @@ Title screen → **car select** (both players pick from a 3×2 grid at the same 
 **Ground**
 | Input | Move |
 |---|---|
-| A / Up | Jump |
+| A | Jump |
 | Y | Door Slap (light) |
 | B | Handbrake Whip: yank the handbrake and swing the tail into the opponent |
 | X | Exhaust Blast (projectile, one per car on screen) |
-| L | Brake-Check Throw (unblockable, close range) |
-| R | Nitro Ram (fast lunge with exhaust flames) |
+| L / R toward the opponent | Brake-Check Throw if touching (unblockable), otherwise Nitro Ram (fast lunge with exhaust flames) |
+| L / R away from the opponent | Nitro dash that way (it hits anything there) |
 | Hold away from the opponent | Block |
 
 **Air** (one air move per jump; hold Left/Right to drift)

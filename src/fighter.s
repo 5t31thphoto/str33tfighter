@@ -611,8 +611,15 @@ ButtonCode:
         beq     :+
         lda     #3
         rts
-:       and     #JOY_R
-        beq     :+
+:       pha                             ; the shoulder toward the opponent (x =
+        lda     p_facing,x              ; player) is the chain's R press
+        beq     @r
+        pla
+        and     #JOY_L
+        bra     @sh
+@r:     pla
+        and     #JOY_R
+@sh:    beq     :+
         lda     #4
 :       rts
 
@@ -826,17 +833,46 @@ PsIdle:
         jmp     StartMove
 @noblast:
         lda     f_trig
-:       bit     #JOY_R
+:       bit     #JOY_R | JOY_L
+        bne     @shoulder
+@out:   rts
+
+; L / R are screen directions. Toward the opponent: throw them if touching,
+; else the nitro ram. Away from them: a nitro dash that way (turns to go).
+@shoulder:
+        and     #JOY_R
         beq     :+
-        lda     #4
-        ldy     #MOVE_NITRO
-        jmp     StartNormal
-:       bit     #JOY_L
-        beq     :+
+        lda     #0                      ; R: right (facing value 0)
+        bra     :++
+:       lda     #1                      ; L: left
+:       pha
+        ldy     f_opp
+        lda     p_x,y
+        cmp     p_x,x
+        lda     #0                      ; side the opponent is on
+        bcs     :+
+        lda     #1
+:       cmp     1,s
+        bne     @away
+        pla
+        lda     p_x,y                   ; touching?
+        sec
+        sbc     p_x,x
+        bpl     :+
+        eor     #$FFFF
+        inc     a
+:       cmp     #104 << 4
+        bcs     :+
         lda     #MOVE_THROW
         jmp     StartMove
-:
-@out:   rts
+:       lda     #4
+        ldy     #MOVE_NITRO
+        jmp     StartNormal
+@away:  pla
+        sta     p_facing,x
+        sta     p_vflip,x
+        lda     #MOVE_NITRO
+        jmp     StartMove
 
 ; A normal that may begin a chain: a = button code, y = move.
 StartNormal:
